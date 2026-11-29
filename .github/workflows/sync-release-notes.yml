@@ -1,4 +1,4 @@
-name: Sync reviewed GORM release notes
+name: Validate historical release notes
 
 on:
   push:
@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  sync:
+  validate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,16 +32,3 @@ jobs:
               assert not any("github.com/cubrid-labs/gorm-cubrid" in x for x in lines), file
               assert any(re.search(r" by @[A-Za-z0-9-]+$", x) for x in lines), file
           PY
-      - name: Update existing GitHub Releases, preserving tags
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for note in docs/releases/v*.md; do
-            tag=$(basename "$note" .md)
-            if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
-              gh release edit "$tag" --repo "$GH_REPO" --title "gorm-cubrid $tag" --notes-file "$note"
-            fi
-          done
