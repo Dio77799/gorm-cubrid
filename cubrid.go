@@ -103,7 +103,10 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 	}
 
 	callbacks.RegisterDefaultCallbacks(db, &callbacks.Config{})
-	db.ClauseBuilders["LIMIT"] = buildLimitClause
+	// Keep a LIMIT builder the caller set in gorm.Config.ClauseBuilders.
+	if _, ok := db.ClauseBuilders["LIMIT"]; !ok {
+		db.ClauseBuilders["LIMIT"] = buildLimitClause
+	}
 
 	if !dialector.SkipPing {
 		if sqlDB, ok := db.ConnPool.(*sql.DB); ok {

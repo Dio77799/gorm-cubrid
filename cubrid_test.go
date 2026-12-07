@@ -379,6 +379,26 @@ func TestLimitOffsetSQL(t *testing.T) {
 	}
 }
 
+// A LIMIT builder set in gorm.Config.ClauseBuilders is kept, not replaced.
+func TestLimitBuilderKeepsConfiguredBuilder(t *testing.T) {
+	custom := func(c clause.Clause, builder clause.Builder) {
+		builder.WriteString("LIMIT 25")
+	}
+	db, err := gorm.Open(New(Config{Conn: nopConnPool{}, SkipPing: true}), &gorm.Config{
+		DryRun:         true,
+		ClauseBuilders: map[string]clause.ClauseBuilder{"LIMIT": custom},
+	})
+	if err != nil {
+		t.Fatalf("gorm.Open() error = %v", err)
+	}
+	var rows []limitTestRow
+	stmt := db.Model(&limitTestRow{}).Limit(100).Offset(10).Find(&rows).Statement
+	const want = "SELECT * FROM `limit_test_rows` LIMIT 25"
+	if got := stmt.SQL.String(); got != want {
+		t.Errorf("SQL = %q, want %q", got, want)
+	}
+}
+
 // A LIMIT clause whose expression is not clause.Limit is left to GORM's
 // default rendering.
 func TestBuildLimitClause_OtherExpression(t *testing.T) {
