@@ -103,6 +103,7 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 	}
 
 	callbacks.RegisterDefaultCallbacks(db, &callbacks.Config{})
+	db.ClauseBuilders["LIMIT"] = buildLimitClause
 
 	if !dialector.SkipPing {
 		if sqlDB, ok := db.ConnPool.(*sql.DB); ok {
@@ -112,6 +113,23 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 		}
 	}
 	return nil
+}
+
+// maxLimitRowCount is the largest signed BIGINT. CUBRID has no unsigned
+// BIGINT, so MySQL's 18446744073709551615 cannot be used as "no limit".
+const maxLimitRowCount = "9223372036854775807"
+
+// buildLimitClause renders GORM's LIMIT clause. CUBRID rejects a bare
+// OFFSET, so an offset without a usable limit gets the largest signed BIGINT
+// as the row count. Every other case renders exactly as clause.Limit does.
+func buildLimitClause(c clause.Clause, builder clause.Builder) {
+	limit, ok := c.Expression.(clause.Limit)
+	if !ok || limit.Offset <= 0 || (limit.Limit != nil && *limit.Limit >= 0) {
+		c.Build(builder)
+		return
+	}
+	builder.WriteString("LIMIT " + maxLimitRowCount + " OFFSET ") // #nosec G104 -- clause.Builder buffer write; error always nil
+	builder.AddVar(builder, limit.Offset)
 }
 
 // Migrator returns a CUBRID-specific Migrator for schema management.

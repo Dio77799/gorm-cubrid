@@ -77,7 +77,7 @@ Target coverage: **90%+** for non-integration code.
 
 ### Integration tests (CUBRID server required)
 
-The repository currently has **no test files tagged `//go:build integration`** and no checked-in Docker Compose file. The CI workflow defines a CUBRID 11.3 service on push and invokes `go test -tags integration`, but without tagged test files this is not evidence of real database behavior coverage. Do not claim `AutoMigrate`, CRUD, or schema introspection has been validated against CUBRID. Adding those scenarios requires a separate implementation and reviewed tests.
+The repository has **one test file tagged `//go:build integration`**, `limit_integration_test.go`, which checks the rows returned by LIMIT/OFFSET queries, and no checked-in Docker Compose file. The CI workflow defines a CUBRID 11.3 service on push and invokes `go test -tags integration`; that job covers only the LIMIT/OFFSET case and is not evidence of wider database behavior coverage. Do not claim `AutoMigrate`, CRUD, or schema introspection has been validated against CUBRID. Adding those scenarios requires a separate implementation and reviewed tests.
 
 ## Code Style
 

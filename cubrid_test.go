@@ -1,10 +1,14 @@
 package cubrid
 
 import (
+	"context"
 	"database/sql"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
 )
@@ -247,6 +251,145 @@ func TestExplain(t *testing.T) {
 				t.Errorf("Explain() = %q, should contain %q", got, tt.contains)
 			}
 		})
+	}
+}
+
+// --- LIMIT / OFFSET ---
+
+// nopConnPool satisfies gorm.ConnPool so the dialector can be opened in DryRun
+// mode without a CUBRID server. DryRun builds SQL and never calls these methods.
+type nopConnPool struct{}
+
+var errNopConnPool = errors.New("nopConnPool: no database in DryRun tests")
+
+func (nopConnPool) PrepareContext(context.Context, string) (*sql.Stmt, error) {
+	return nil, errNopConnPool
+}
+
+func (nopConnPool) ExecContext(context.Context, string, ...interface{}) (sql.Result, error) {
+	return nil, errNopConnPool
+}
+
+func (nopConnPool) QueryContext(context.Context, string, ...interface{}) (*sql.Rows, error) {
+	return nil, errNopConnPool
+}
+
+func (nopConnPool) QueryRowContext(context.Context, string, ...interface{}) *sql.Row {
+	return nil
+}
+
+type limitTestRow struct {
+	ID   int
+	Name string
+}
+
+// CUBRID rejects a bare OFFSET, so an offset without a usable limit must be
+// rendered with the largest signed BIGINT as the row count (issue #74).
+// Every other combination keeps the SQL that GORM's clause.Limit renders.
+func TestLimitOffsetSQL(t *testing.T) {
+	db, err := gorm.Open(New(Config{Conn: nopConnPool{}, SkipPing: true}), &gorm.Config{DryRun: true})
+	if err != nil {
+		t.Fatalf("gorm.Open() error = %v", err)
+	}
+
+	// GORM leaves a trailing space when the LIMIT clause renders nothing.
+	const base = "SELECT * FROM `limit_test_rows`"
+	tests := []struct {
+		name     string
+		scope    func(*gorm.DB) *gorm.DB
+		wantSQL  string
+		wantVars []interface{}
+	}{
+		{
+			name:     "offset only",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Offset(10) },
+			wantSQL:  base + " LIMIT 9223372036854775807 OFFSET ?",
+			wantVars: []interface{}{10},
+		},
+		{
+			name:     "offset with negative limit",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Limit(-1).Offset(10) },
+			wantSQL:  base + " LIMIT 9223372036854775807 OFFSET ?",
+			wantVars: []interface{}{10},
+		},
+		{
+			name:     "limit only",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Limit(5) },
+			wantSQL:  base + " LIMIT ?",
+			wantVars: []interface{}{5},
+		},
+		{
+			name:     "limit and offset",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Limit(5).Offset(10) },
+			wantSQL:  base + " LIMIT ? OFFSET ?",
+			wantVars: []interface{}{5, 10},
+		},
+		{
+			name:     "limit zero",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Limit(0) },
+			wantSQL:  base + " LIMIT ?",
+			wantVars: []interface{}{0},
+		},
+		{
+			name:     "limit zero and offset",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Limit(0).Offset(10) },
+			wantSQL:  base + " LIMIT ? OFFSET ?",
+			wantVars: []interface{}{0, 10},
+		},
+		{
+			name:     "offset zero",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Offset(0) },
+			wantSQL:  base + " ",
+			wantVars: []interface{}{},
+		},
+		{
+			name:     "negative offset",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Offset(-1) },
+			wantSQL:  base + " ",
+			wantVars: []interface{}{},
+		},
+		{
+			name:     "offset cancelled with -1",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Offset(10).Offset(-1) },
+			wantSQL:  base + " ",
+			wantVars: []interface{}{},
+		},
+		{
+			name:     "negative limit",
+			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Limit(-1) },
+			wantSQL:  base + " ",
+			wantVars: []interface{}{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var rows []limitTestRow
+			tx := tt.scope(db.Model(&limitTestRow{})).Find(&rows)
+			if tx.Error != nil {
+				t.Fatalf("Find() error = %v", tx.Error)
+			}
+			if got := tx.Statement.SQL.String(); got != tt.wantSQL {
+				t.Errorf("SQL = %q, want %q", got, tt.wantSQL)
+			}
+			if got := tx.Statement.Vars; !reflect.DeepEqual(got, tt.wantVars) {
+				t.Errorf("Vars = %#v, want %#v", got, tt.wantVars)
+			}
+		})
+	}
+}
+
+// A LIMIT clause whose expression is not clause.Limit is left to GORM's
+// default rendering.
+func TestBuildLimitClause_OtherExpression(t *testing.T) {
+	db, err := gorm.Open(New(Config{Conn: nopConnPool{}, SkipPing: true}), &gorm.Config{DryRun: true})
+	if err != nil {
+		t.Fatalf("gorm.Open() error = %v", err)
+	}
+	stmt := &gorm.Statement{DB: db, Clauses: map[string]clause.Clause{}}
+	buildLimitClause(clause.Clause{Expression: clause.Expr{SQL: "LIMIT 3"}}, stmt)
+	if got := stmt.SQL.String(); got != "LIMIT 3" {
+		t.Errorf("SQL = %q, want %q", got, "LIMIT 3")
 	}
 }
 
