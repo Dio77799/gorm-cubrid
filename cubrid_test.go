@@ -399,6 +399,27 @@ func TestLimitBuilderKeepsConfiguredBuilder(t *testing.T) {
 	}
 }
 
+// A builder set on the LIMIT clause itself wins over the offset only
+// fallback, as it does in GORM's own clause.Clause.Build.
+func TestBuildLimitClause_ClauseBuilderWins(t *testing.T) {
+	db, err := gorm.Open(New(Config{Conn: nopConnPool{}, SkipPing: true}), &gorm.Config{DryRun: true})
+	if err != nil {
+		t.Fatalf("gorm.Open() error = %v", err)
+	}
+	stmt := &gorm.Statement{DB: db, Clauses: map[string]clause.Clause{}}
+	c := clause.Clause{
+		Name:       "LIMIT",
+		Expression: clause.Limit{Offset: 10},
+		Builder: func(c clause.Clause, builder clause.Builder) {
+			builder.WriteString("LIMIT 5")
+		},
+	}
+	buildLimitClause(c, stmt)
+	if got := stmt.SQL.String(); got != "LIMIT 5" {
+		t.Errorf("SQL = %q, want %q", got, "LIMIT 5")
+	}
+}
+
 // A LIMIT clause whose expression is not clause.Limit is left to GORM's
 // default rendering.
 func TestBuildLimitClause_OtherExpression(t *testing.T) {

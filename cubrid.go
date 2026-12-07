@@ -124,10 +124,11 @@ const maxLimitRowCount = "9223372036854775807"
 
 // buildLimitClause renders GORM's LIMIT clause. CUBRID rejects a bare
 // OFFSET, so an offset without a usable limit gets the largest signed BIGINT
-// as the row count. Every other case renders exactly as clause.Limit does.
+// as the row count. Every other case renders exactly as clause.Limit does,
+// and a builder set on the clause itself still runs first, as in GORM.
 func buildLimitClause(c clause.Clause, builder clause.Builder) {
 	limit, ok := c.Expression.(clause.Limit)
-	if !ok || limit.Offset <= 0 || (limit.Limit != nil && *limit.Limit >= 0) {
+	if c.Builder != nil || !ok || limit.Offset <= 0 || (limit.Limit != nil && *limit.Limit >= 0) {
 		c.Build(builder)
 		return
 	}
