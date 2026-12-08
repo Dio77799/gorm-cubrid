@@ -126,14 +126,25 @@ const maxLimitRowCount = "9223372036854775807"
 // OFFSET, so an offset without a usable limit gets the largest signed BIGINT
 // as the row count. Every other case renders exactly as clause.Limit does,
 // and a builder set on the clause itself still runs first, as in GORM.
+// Only the LIMIT expression is replaced, so the clause's Before, AfterName
+// and After expressions still render through clause.Clause.Build.
 func buildLimitClause(c clause.Clause, builder clause.Builder) {
-	limit, ok := c.Expression.(clause.Limit)
-	if c.Builder != nil || !ok || limit.Offset <= 0 || (limit.Limit != nil && *limit.Limit >= 0) {
-		c.Build(builder)
-		return
+	if limit, ok := c.Expression.(clause.Limit); ok && c.Builder == nil &&
+		limit.Offset > 0 && (limit.Limit == nil || *limit.Limit < 0) {
+		c.Expression = offsetOnlyLimit{offset: limit.Offset}
 	}
+	c.Build(builder)
+}
+
+// offsetOnlyLimit renders an offset without a row limit in a form CUBRID
+// accepts.
+type offsetOnlyLimit struct {
+	offset int
+}
+
+func (l offsetOnlyLimit) Build(builder clause.Builder) {
 	builder.WriteString("LIMIT " + maxLimitRowCount + " OFFSET ") // #nosec G104 -- clause.Builder buffer write; error always nil
-	builder.AddVar(builder, limit.Offset)
+	builder.AddVar(builder, l.offset)
 }
 
 // Migrator returns a CUBRID-specific Migrator for schema management.

@@ -420,6 +420,33 @@ func TestBuildLimitClause_ClauseBuilderWins(t *testing.T) {
 	}
 }
 
+// The offset only fallback replaces only the LIMIT expression, so the
+// clause's Before, AfterName and After expressions still render, in order
+// and with their bind values.
+func TestBuildLimitClause_KeepsAttachedExpressions(t *testing.T) {
+	db, err := gorm.Open(New(Config{Conn: nopConnPool{}, SkipPing: true}), &gorm.Config{DryRun: true})
+	if err != nil {
+		t.Fatalf("gorm.Open() error = %v", err)
+	}
+	stmt := &gorm.Statement{DB: db, Clauses: map[string]clause.Clause{}}
+	c := clause.Clause{
+		Expression:          clause.Limit{Offset: 10},
+		BeforeExpression:    clause.Expr{SQL: "/* before ? */", Vars: []interface{}{"b"}},
+		AfterNameExpression: clause.Expr{SQL: "/* after name ? */", Vars: []interface{}{"n"}},
+		AfterExpression:     clause.Expr{SQL: "FOR UPDATE WAIT ?", Vars: []interface{}{3}},
+	}
+	buildLimitClause(c, stmt)
+
+	const wantSQL = "/* before ? */ /* after name ? */ LIMIT 9223372036854775807 OFFSET ? FOR UPDATE WAIT ?"
+	if got := stmt.SQL.String(); got != wantSQL {
+		t.Errorf("SQL = %q, want %q", got, wantSQL)
+	}
+	wantVars := []interface{}{"b", "n", 10, 3}
+	if !reflect.DeepEqual(stmt.Vars, wantVars) {
+		t.Errorf("Vars = %#v, want %#v", stmt.Vars, wantVars)
+	}
+}
+
 // A LIMIT clause whose expression is not clause.Limit is left to GORM's
 // default rendering.
 func TestBuildLimitClause_OtherExpression(t *testing.T) {
