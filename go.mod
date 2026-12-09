@@ -2,10 +2,7 @@ module github.com/cubrid-lab/gorm-cubrid
 
 go 1.21
 
-require (
-	github.com/cubrid-labs/cubrid-go v0.2.1
-	gorm.io/gorm v1.31.2
-)
+require gorm.io/gorm v1.31.2
 
 require (
 	github.com/jinzhu/inflection v1.0.0 // indirect

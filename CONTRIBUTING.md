@@ -77,7 +77,7 @@ Target coverage: **90%+** for non-integration code.
 
 ### Integration tests (CUBRID server required)
 
-The repository has **one test file tagged `//go:build integration`**, `limit_integration_test.go`, which checks the rows returned by LIMIT/OFFSET queries, and no checked-in Docker Compose file. The CI workflow defines a CUBRID 11.3 service on push and invokes `go test -tags integration`; that job covers only the LIMIT/OFFSET case and is not evidence of wider database behavior coverage. Do not claim `AutoMigrate`, CRUD, or schema introspection has been validated against CUBRID. Adding those scenarios requires a separate implementation and reviewed tests.
+The repository currently has **no test files tagged `//go:build integration`** and no checked-in Docker Compose file. The CI workflow defines a CUBRID 11.3 service on push and invokes `go test -tags integration`, but without tagged test files this is not evidence of real database behavior coverage. Do not claim `AutoMigrate`, CRUD, or schema introspection has been validated against CUBRID. Adding those scenarios requires a separate implementation and reviewed tests.
 
 ## Code Style
 
@@ -128,6 +128,8 @@ Use the same decision labels for every PR, whether human-authored or AI-assisted
 - Code approval and GitHub Actions **run approval** are separate. `action_required`, pending, failed or stale required CI checks do not permit merge, even if a code review is approved. Confirm final-head CI, resolved blocking findings, applicable independent/security/integration requirements and the maintainer's merge decision before merging.
 
 See [AGENTS.md — PR review outcomes](AGENTS.md#pr-review-outcomes-common-decision-rules). Existing repository-specific branch, release, security and required-review safeguards continue to apply.
+
+This repository also follows the CUBRID Lab [PR review standard](https://github.com/cubrid-lab/.github/blob/main/docs/PR_REVIEW_STANDARD.md): check automated review results and reply to every review comment before merging, get an independent review for library code, public API, CI/publish workflows and release notes, and never approve your own PR. Where another rule in this guide asks for less, the standard applies.
 
 ## Pull Request Review and Merge Policy
 
