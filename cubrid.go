@@ -18,6 +18,8 @@ package cubrid
 import (
 	"database/sql"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"gorm.io/gorm"
@@ -118,14 +120,11 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 	return nil
 }
 
-// maxLimitRowCount is the largest signed BIGINT. CUBRID has no unsigned
-// BIGINT, so MySQL's 18446744073709551615 cannot be used as "no limit".
-const maxLimitRowCount = "9223372036854775807"
-
 // buildLimitClause renders GORM's LIMIT clause. CUBRID rejects a bare
-// OFFSET, so an offset without a usable limit gets the largest signed BIGINT
-// as the row count. Every other case renders exactly as clause.Limit does,
-// and a builder set on the clause itself still runs first, as in GORM.
+// OFFSET, so an offset without a usable limit gets the largest row count
+// whose sum with the offset still fits in a signed BIGINT. Every other case
+// renders exactly as clause.Limit does, and a builder set on the clause
+// itself still runs first, as in GORM.
 // Only the LIMIT expression is replaced, so the clause's Before, AfterName
 // and After expressions still render through clause.Clause.Build.
 func buildLimitClause(c clause.Clause, builder clause.Builder) {
@@ -137,13 +136,16 @@ func buildLimitClause(c clause.Clause, builder clause.Builder) {
 }
 
 // offsetOnlyLimit renders an offset without a row limit in a form CUBRID
-// accepts.
+// accepts. CUBRID has no unsigned BIGINT, so MySQL's 18446744073709551615
+// cannot be used as "no limit". The row count is math.MaxInt64 minus the
+// offset, so offset + row count never goes past the signed BIGINT range.
 type offsetOnlyLimit struct {
 	offset int
 }
 
 func (l offsetOnlyLimit) Build(builder clause.Builder) {
-	builder.WriteString("LIMIT " + maxLimitRowCount + " OFFSET ") // #nosec G104 -- clause.Builder buffer write; error always nil
+	rowCount := math.MaxInt64 - int64(l.offset)
+	builder.WriteString("LIMIT " + strconv.FormatInt(rowCount, 10) + " OFFSET ") // #nosec G104 -- clause.Builder buffer write; error always nil
 	builder.AddVar(builder, l.offset)
 }
 

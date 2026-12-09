@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -303,13 +305,13 @@ func TestLimitOffsetSQL(t *testing.T) {
 		{
 			name:     "offset only",
 			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Offset(10) },
-			wantSQL:  base + " LIMIT 9223372036854775807 OFFSET ?",
+			wantSQL:  base + " LIMIT 9223372036854775797 OFFSET ?",
 			wantVars: []interface{}{10},
 		},
 		{
 			name:     "offset with negative limit",
 			scope:    func(tx *gorm.DB) *gorm.DB { return tx.Limit(-1).Offset(10) },
-			wantSQL:  base + " LIMIT 9223372036854775807 OFFSET ?",
+			wantSQL:  base + " LIMIT 9223372036854775797 OFFSET ?",
 			wantVars: []interface{}{10},
 		},
 		{
@@ -437,13 +439,40 @@ func TestBuildLimitClause_KeepsAttachedExpressions(t *testing.T) {
 	}
 	buildLimitClause(c, stmt)
 
-	const wantSQL = "/* before ? */ /* after name ? */ LIMIT 9223372036854775807 OFFSET ? FOR UPDATE WAIT ?"
+	const wantSQL = "/* before ? */ /* after name ? */ LIMIT 9223372036854775797 OFFSET ? FOR UPDATE WAIT ?"
 	if got := stmt.SQL.String(); got != wantSQL {
 		t.Errorf("SQL = %q, want %q", got, wantSQL)
 	}
 	wantVars := []interface{}{"b", "n", 10, 3}
 	if !reflect.DeepEqual(stmt.Vars, wantVars) {
 		t.Errorf("Vars = %#v, want %#v", stmt.Vars, wantVars)
+	}
+}
+
+// The offset only row count plus the offset must stay inside the signed
+// BIGINT range, or CUBRID can overflow when it works out the upper bound.
+func TestOffsetOnlyLimit_RowCountFitsBigint(t *testing.T) {
+	db, err := gorm.Open(New(Config{Conn: nopConnPool{}, SkipPing: true}), &gorm.Config{DryRun: true})
+	if err != nil {
+		t.Fatalf("gorm.Open() error = %v", err)
+	}
+	for _, offset := range []int{1, 10, 1 << 30, math.MaxInt32} {
+		stmt := &gorm.Statement{DB: db, Clauses: map[string]clause.Clause{}}
+		offsetOnlyLimit{offset: offset}.Build(stmt)
+
+		var rowCount int64
+		if _, err := fmt.Sscanf(stmt.SQL.String(), "LIMIT %d OFFSET ?", &rowCount); err != nil {
+			t.Fatalf("offset %d: SQL = %q, cannot read the row count: %v", offset, stmt.SQL.String(), err)
+		}
+		if rowCount <= 0 {
+			t.Errorf("offset %d: row count = %d, want > 0", offset, rowCount)
+		}
+		if rowCount > math.MaxInt64-int64(offset) {
+			t.Errorf("offset %d: row count %d + offset overflows BIGINT", offset, rowCount)
+		}
+		if want := []interface{}{offset}; !reflect.DeepEqual(stmt.Vars, want) {
+			t.Errorf("offset %d: Vars = %#v, want %#v", offset, stmt.Vars, want)
+		}
 	}
 }
 
