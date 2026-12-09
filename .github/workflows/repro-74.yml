@@ -1,0 +1,39 @@
+name: repro 74 csql
+on:
+  push:
+    branches: [repro/74-csql-11.4]
+permissions:
+  contents: read
+jobs:
+  csql:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start CUBRID 11.4
+        run: |
+          docker run -d --name cubrid -e CUBRID_DB=demodb cubrid/cubrid:11.4
+          for i in $(seq 1 60); do
+            if docker exec cubrid cubrid server status demodb 2>/dev/null | grep -q "Server demodb"; then break; fi
+            sleep 5
+          done
+          docker exec cubrid cubrid server status demodb
+      - name: Run the LIMIT cases through csql prepared statements
+        run: |
+          q() { echo "### $1"; docker exec cubrid csql -u dba demodb -c "$2" 2>&1 || echo "csql exit $?"; echo; }
+          q "version" "SELECT version();"
+          q "setup" "CREATE TABLE repro_rows (id INT PRIMARY KEY); INSERT INTO repro_rows VALUES (1),(2),(3),(4),(5);"
+          q "new bound, offset 2 (MaxInt64 - 2), expect 3,4,5" \
+            "PREPARE s FROM 'SELECT id FROM repro_rows ORDER BY id LIMIT 9223372036854775805 OFFSET ?'; EXECUTE s USING 2;"
+          q "new bound, offset 1 (MaxInt64 - 1), expect 2,3,4,5" \
+            "PREPARE s FROM 'SELECT id FROM repro_rows ORDER BY id LIMIT 9223372036854775806 OFFSET ?'; EXECUTE s USING 1;"
+          q "new bound, offset 4 (MaxInt64 - 4), expect 5" \
+            "PREPARE s FROM 'SELECT id FROM repro_rows ORDER BY id LIMIT 9223372036854775803 OFFSET ?'; EXECUTE s USING 4;"
+          q "new bound, offset past the end, expect no rows" \
+            "PREPARE s FROM 'SELECT id FROM repro_rows ORDER BY id LIMIT 9223372036854775797 OFFSET ?'; EXECUTE s USING 10;"
+          q "new bound, huge offset 9223372036854775800 (row count 7), expect no rows" \
+            "PREPARE s FROM 'SELECT id FROM repro_rows ORDER BY id LIMIT 7 OFFSET ?'; EXECUTE s USING 9223372036854775800;"
+          q "old bound MaxInt64, offset 2" \
+            "PREPARE s FROM 'SELECT id FROM repro_rows ORDER BY id LIMIT 9223372036854775807 OFFSET ?'; EXECUTE s USING 2;"
+          q "old bound MaxInt64, literal offset 2" \
+            "SELECT id FROM repro_rows ORDER BY id LIMIT 9223372036854775807 OFFSET 2;"
+          q "bare OFFSET, expect a syntax error" \
+            "SELECT id FROM repro_rows ORDER BY id OFFSET 2;"
