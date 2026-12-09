@@ -40,12 +40,12 @@ go get github.com/cubrid-lab/gorm-cubrid
 The CUBRID Go SQL driver must also be installed:
 
 ```bash
-go get github.com/cubrid-labs/cubrid-go
+go get github.com/cubrid-lab/cubrid-go
 ```
 
 `cubrid-go` is a pure Go driver — no CGO or native libraries required.
 
-> **Import path change:** the gorm-cubrid module path is `github.com/cubrid-lab/gorm-cubrid` starting with the first release after v0.1.0; v0.1.0 is published as `github.com/cubrid-labs/gorm-cubrid`. The driver keeps the `github.com/cubrid-labs/cubrid-go` import path until cubrid-go releases under `github.com/cubrid-lab/cubrid-go`. See the [upgrade notes](CHANGELOG.md#upgrade-notes).
+> **Import path change:** the gorm-cubrid module path is `github.com/cubrid-lab/gorm-cubrid` starting with the first release after v0.1.0; v0.1.0 is published as `github.com/cubrid-labs/gorm-cubrid`. The driver import path is `github.com/cubrid-lab/cubrid-go` starting with cubrid-go v0.3.0; cubrid-go v0.2.1 and earlier are published as `github.com/cubrid-labs/cubrid-go`. See the [upgrade notes](CHANGELOG.md#upgrade-notes) and [migrating the driver import](docs/TROUBLESHOOTING.md#migrating-the-driver-import).
 
 ## Usage
 
@@ -53,7 +53,7 @@ go get github.com/cubrid-labs/cubrid-go
 package main
 
 import (
-    _ "github.com/cubrid-labs/cubrid-go" // register CUBRID SQL driver
+    _ "github.com/cubrid-lab/cubrid-go" // register CUBRID SQL driver
 
     cubrid "github.com/cubrid-lab/gorm-cubrid"
     "gorm.io/gorm"

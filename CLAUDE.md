@@ -83,12 +83,12 @@ go vet ./...
 | 패키지 | 역할 |
 |---|---|
 | `gorm.io/gorm v1.31.2` | GORM 코어 |
-| `github.com/cubrid-labs/cubrid-go` | CUBRID SQL driver (pure Go, no CGO) |
+| `github.com/cubrid-lab/cubrid-go` | CUBRID SQL driver (pure Go, no CGO) |
 
-> `github.com/cubrid-labs/cubrid-go` is a pure Go SQL driver registered as "cubrid".
+> `github.com/cubrid-lab/cubrid-go` is a pure Go SQL driver registered as "cubrid".
 >{
 > It is imported as:
-> `import _ "github.com/cubrid-labs/cubrid-go"`
+> `import _ "github.com/cubrid-lab/cubrid-go"`
 
 ## 브랜치 전략
 
