@@ -45,7 +45,7 @@ go get github.com/cubrid-lab/cubrid-go
 
 `cubrid-go` is a pure Go driver — no CGO or native libraries required.
 
-> **Import path change:** the gorm-cubrid module path is `github.com/cubrid-lab/gorm-cubrid` starting with the first release after v0.1.0; v0.1.0 is published as `github.com/cubrid-labs/gorm-cubrid`. The driver import path is `github.com/cubrid-lab/cubrid-go` starting with cubrid-go v0.3.0; cubrid-go v0.2.1 and earlier are published as `github.com/cubrid-labs/cubrid-go`. See the [upgrade notes](CHANGELOG.md#upgrade-notes) and [migrating the driver import](docs/TROUBLESHOOTING.md#migrating-the-driver-import).
+> **Import path change:** the gorm-cubrid module path is `github.com/cubrid-lab/gorm-cubrid` starting with the first release after v0.1.0; v0.1.0 is published as `github.com/cubrid-labs/gorm-cubrid`. The driver import path is `github.com/cubrid-lab/cubrid-go` starting with cubrid-go v0.3.0; cubrid-go v0.2.1 and earlier are published as `github.com/cubrid-labs/cubrid-go`. See the [upgrade notes](docs/releases/v0.2.0.md#upgrade-notes) and [migrating the driver import](docs/TROUBLESHOOTING.md#migrating-the-driver-import).
 
 ## Usage
 
