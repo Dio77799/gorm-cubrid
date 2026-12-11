@@ -146,6 +146,7 @@ cubrid://dba:password@localhost:33000/demodb
 - Associations (HasOne, HasMany, BelongsTo, ManyToMany)
 - Transactions
 - Hooks
+- `TranslateError`: unique and foreign key violations become `gorm.ErrDuplicatedKey` and `gorm.ErrForeignKeyViolated`
 
 ## AutoMigrate with CUBRID
 

@@ -134,6 +134,17 @@ Returns `DEFAULT` keyword expression.
 
 Formats SQL with bind variables substituted for debugging/logging.
 
+### `Translate(err error) error`
+
+Implements `gorm.ErrorTranslator`. With `gorm.Config{TranslateError: true}`, GORM passes statement errors through it:
+
+| CUBRID server error code | GORM error |
+|--------------------------|------------|
+| `-670`, `-886` (unique or primary key violation) | `gorm.ErrDuplicatedKey` |
+| `-922`, `-924` (foreign key violation) | `gorm.ErrForeignKeyViolated` |
+
+The driver error stays wrapped, so `errors.As` still finds the `cubrid-go` error with its code and message. The code is read from the `Code` field of the driver error, never from the message. Codes that the CAS broker reports (`Indicator` other than `-2`) and all other errors are returned unchanged. Checked offline with driver shaped errors; not yet run against a live CUBRID server.
+
 ## Constants
 
 | Constant | Value | Description |
