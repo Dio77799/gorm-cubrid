@@ -45,8 +45,8 @@ func (dialector Dialector) Translate(err error) error {
 // serverErrorCode walks the error chain and returns the code of the first
 // error shaped like the cubrid-go error: a struct with an integer Code field.
 // An error whose integer Indicator field says the CAS broker reported it is
-// skipped. Older cubrid-go releases have no Indicator field, and their codes
-// are used as they are.
+// skipped. Only cubrid-go main has the Indicator field so far; released versions
+// have none, and their codes are used as they are.
 func serverErrorCode(err error) (int64, bool) {
 	for ; err != nil; err = errors.Unwrap(err) {
 		v := reflect.ValueOf(err)
