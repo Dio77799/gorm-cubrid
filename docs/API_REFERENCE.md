@@ -143,7 +143,7 @@ Implements `gorm.ErrorTranslator`. With `gorm.Config{TranslateError: true}`, GOR
 | `-670`, `-886` (unique or primary key violation) | `gorm.ErrDuplicatedKey` |
 | `-922`, `-924` (foreign key violation) | `gorm.ErrForeignKeyViolated` |
 
-The driver error stays wrapped, so `errors.As` still finds the `cubrid-go` error with its code and message. The code is read from the `Code` field of the driver error, never from the message. Codes that the CAS broker reports (`Indicator` other than `-2`) and all other errors are returned unchanged. Checked offline with driver shaped errors; not yet run against a live CUBRID server.
+The original error stays wrapped, so `errors.Is` and `errors.As` still find it and the `cubrid-go` error inside it. The code is read from the `Code` field of the driver error, never from the message. Only the `cubrid-go` error types (`CubridError`, `IntegrityError`, `ProgrammingError`, `OperationalError` under `github.com/cubrid-lab/cubrid-go` or `github.com/cubrid-labs/cubrid-go`) are read, found through both `Unwrap() error` and `Unwrap() []error` (`errors.Join`); hook and application errors with a `Code` field are not translated. Codes that the CAS broker reports (`Indicator` other than `-2`) and all other errors are returned unchanged. Checked offline with driver shaped errors; not yet run against a live CUBRID server.
 
 ## Constants
 
