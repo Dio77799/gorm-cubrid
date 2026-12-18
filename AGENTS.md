@@ -138,3 +138,25 @@ The safety, build, test and release rules in this repository are authoritative.
 This repository owns **the Go GORM CUBRID dialector and migrator**. Author issue and PR titles, summaries, ADR context, acceptance criteria, and release decisions from **gorm-cubrid**'s actual code, public contract and evidence. For changes affecting GORM public extension APIs, Go database/sql driver integration, CUBRID SQL/DDL, module compatibility, and real ORM migrations, cite local files/tests, expected behavior and actual verification. Do not use another repository's failures, ADRs, issue tracker or language-specific tooling as a governing authority or as the motivation in a title. Do not copy issue/PR templates from an unrelated package. The cubrid-go module is a real dependency/integration boundary; reference only its tested public contract, not its internal roadmap or release schedule.
 
 Cross-repository links are appropriate only for a **verified dependency/API compatibility boundary**, independently executed semantic comparison (such as official JDBC), or an explicitly identified coordination requirement. Label such references as context, not as this repository's acceptance proof, and keep tracking and release decisions local. During PR review, check issue title/body, PR title/body, ADRs, AGENTS/CONTRIBUTING, and user-facing release notes for misplaced external project references before merge.
+
+## Issue triage lifecycle
+
+Every new issue in this repository starts with `status: needs triage`.
+Issue forms mark it at creation; the `issues: opened` workflow covers other
+human submissions. Agents creating issues using `GITHUB_TOKEN` must include
+it explicitly because their own events may not retrigger the workflow.
+
+1. Verify observed problem and evidence, unknowns, duplicates and open PRs,
+   local ownership/type, scope/non-goals, acceptance and dependencies.
+2. Inspect **all currently open issues in this repository** (all pages) and
+   compare urgency, effect on users/data, existing priorities, active work and
+   unresolved prerequisites rather than issue age.
+3. Select exactly one `priority: critical/high/medium/low` and one original
+   `size: XS/S/M/L/XL`, based on effort; split very large independent work
+   while preserving issue ownership and accepted criteria.
+4. Re-fetch the saved issue, check type, priority, size and duplicate decision
+   against the actual labels, then remove `status: needs triage` only when
+   this manual review is complete. Keep it for unresolved questions.
+
+Do not automatically assign a priority or mark triage complete. Existing
+code, tests, security and release safeguards are unaffected.
