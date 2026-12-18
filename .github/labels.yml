@@ -61,3 +61,43 @@
 - name: "autorelease: tagged"
   color: "ededed"
   description: "Release Please PR whose version has been tagged"
+
+- name: "status: needs triage"
+  color: "fef2c0"
+  description: "Not yet looked at by a maintainer"
+
+- name: "priority: critical"
+  color: "b60205"
+  description: "Drop everything; release-blocker or data-loss risk"
+
+- name: "priority: high"
+  color: "d93f0b"
+  description: "Should be fixed soon"
+
+- name: "priority: medium"
+  color: "fbca04"
+  description: "Normal queue"
+
+- name: "priority: low"
+  color: "0e8a16"
+  description: "Nice to have"
+
+- name: "size: XS"
+  color: "c2e0c6"
+  description: "Trivial change (< ~10 lines)"
+
+- name: "size: S"
+  color: "7bc96f"
+  description: "Small change"
+
+- name: "size: M"
+  color: "fef2c0"
+  description: "Medium change"
+
+- name: "size: L"
+  color: "f9d0c4"
+  description: "Large change"
+
+- name: "size: XL"
+  color: "e99695"
+  description: "Very large change; consider splitting"
