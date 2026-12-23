@@ -209,6 +209,14 @@ Notes:
 - This works because CUBRID supports `DATETIME` columns and `WHERE ... IS NULL` filters used by GORM soft delete.
 - Soft delete in GORM is application-level behavior (query/update conventions), not a database-native soft-delete feature.
 
+## Locking reads
+
+Only `FOR UPDATE` and `FOR UPDATE OF <table>` are supported. `FOR SHARE`,
+`NOWAIT`, `SKIP LOCKED` and other forms return an error. In a subquery GORM does
+not carry that error to the outer query; the clause stays in the SQL, so the
+server rejects it. `Row()` panics on a rejected clause (GORM returns no row);
+use `Rows()` to receive the error.
+
 ## Notes
 
 - CUBRID does not support **unsigned** integer types. `uint` fields are mapped

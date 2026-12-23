@@ -103,6 +103,10 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 	}
 
 	callbacks.RegisterDefaultCallbacks(db, &callbacks.Config{})
+	// Keep a builder the caller set in gorm.Config.ClauseBuilders.
+	if _, ok := db.ClauseBuilders["FOR"]; !ok {
+		db.ClauseBuilders["FOR"] = buildLockingClause
+	}
 
 	if !dialector.SkipPing {
 		if sqlDB, ok := db.ConnPool.(*sql.DB); ok {
