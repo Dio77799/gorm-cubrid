@@ -18,7 +18,7 @@ test-verbose:
 ## Set CUBRID_DSN to override the default connection string.
 CUBRID_DSN ?= cubrid://dba:@localhost:33000/demodb
 test-integration:
-	CUBRID_DSN=$(CUBRID_DSN) go test -tags integration -race -count=1 ./...
+	cd integration && CUBRID_DSN="$(CUBRID_DSN)" go test -tags integration -race -count=1 ./...
 
 ## Coverage report (opens in browser on macOS/Linux)
 coverage:

@@ -76,7 +76,7 @@ go vet ./...
 
 - **단위 테스트** (`cubrid_test.go`): CUBRID 서버 없이 실행 가능. `DataTypeOf`, `QuoteTo`,
   `BindVarTo`, `Explain`, `buildColumnType` 등 순수 로직 커버.
-- **통합 테스트 상태**: 현재 저장소에는 `//go:build integration` 태그가 붙은 테스트 파일이 없습니다. `.github/workflows/ci.yml`에는 CUBRID 11.3 서비스를 사용하는 push 전용 integration job이 있지만, 그 job이 현재 실제 DB 시나리오를 검증한다고 주장하지 마세요. 실제 `AutoMigrate`, CRUD, `HasTable` 동작은 아직 검증된 것으로 간주할 수 없습니다.
+- **통합 테스트**: `integration/` 모듈의 `//go:build integration` 테스트가 CI에서 CUBRID 11.4를 대상으로 실행됩니다. 실제 쿼리, 테이블 하나의 `AutoMigrate`, CRUD, 트랜잭션 commit/rollback만 검증하며, 그 밖의 마이그레이션·조회 동작은 검증된 것으로 간주하지 마세요.
 
 ## 의존성
 

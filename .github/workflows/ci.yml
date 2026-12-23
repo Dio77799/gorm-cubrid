@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: ["main"]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Unit Tests (Go ${{ matrix.go }})
@@ -18,6 +21,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Go ${{ matrix.go }}
         uses: actions/setup-go@v7
@@ -45,19 +50,13 @@ jobs:
           path: coverage.out
 
   integration:
-    name: Integration Tests (Go ${{ matrix.go }}, CUBRID ${{ matrix.cubrid }})
+    name: Integration Tests (CUBRID 11.4)
     runs-on: ubuntu-latest
-    if: github.event_name == 'push'
-
-    strategy:
-      fail-fast: false
-      matrix:
-        go: ["1.23"]
-        cubrid: ["11.3"]
+    timeout-minutes: 15
 
     services:
       cubrid:
-        image: cubrid/cubrid:${{ matrix.cubrid }}
+        image: cubrid/cubrid:11.4
         env:
           CUBRID_DB: demodb
         ports:
@@ -68,19 +67,55 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+    env:
+      CUBRID_DSN: "cubrid://dba:@localhost:33000/demodb"
+
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Set up Go ${{ matrix.go }}
+      - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: ${{ matrix.go }}
+          go-version: "1.23"
           cache: true
+          cache-dependency-path: integration/go.sum
 
-      - name: Download dependencies
-        run: go mod download
+      - name: Record CUBRID server and image version
+        run: |
+          set -euo pipefail
+          id="${{ job.services.cubrid.id }}"
+          engine="$(docker exec "$id" cubrid_rel | grep -m1 -E '^CUBRID [0-9]+\.[0-9]+')"
+          image="$(docker inspect --format '{{.Image}}' "$id")"
+          {
+            echo "- Image: cubrid/cubrid:11.4 ($image)"
+            echo "- Engine: $engine"
+            echo "- $(go version)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait for the CUBRID broker to answer SQL
+        working-directory: integration
+        run: |
+          # The service health check only proves csql works inside the container.
+          for _ in $(seq 1 30); do
+            go test -timeout 30s -tags integration -count=1 -run '^TestQueryReachesServer$' . >/dev/null 2>&1 && exit 0
+            sleep 4
+          done
+          echo "::error::CUBRID broker never answered a driver query"
+          exit 1
 
       - name: Run integration tests
-        env:
-          CUBRID_DSN: "cubrid://dba:@localhost:33000/demodb"
-        run: go test -tags integration -race -count=1 ./...
+        working-directory: integration
+        run: |
+          set -euo pipefail
+          status=0
+          go test -timeout 5m -tags integration -race -count=1 -json ./... > integration.json || status=$?
+          jq -r 'select(.Action=="output") | .Output' integration.json
+          count() { jq -s "[.[] | select(.Action==\"$1\" and .Test != null)] | length" integration.json; }
+          passed="$(count pass)"
+          skipped="$(count skip)"
+          echo "- Integration tests passed: $passed, skipped: $skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$status" -eq 0 ] || { echo "::error::go test failed (exit $status)"; exit 1; }
+          [ "$passed" -gt 0 ] || { echo "::error::no integration test ran"; exit 1; }
+          [ "$skipped" -eq 0 ] || { echo "::error::a live test was skipped"; exit 1; }
