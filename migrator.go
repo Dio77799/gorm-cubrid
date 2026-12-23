@@ -219,6 +219,9 @@ func (m Migrator) DropIndex(value interface{}, name string) error {
 // "ALTER TABLE t ALTER COLUMN col TYPE type" that the base migrator generates.
 func (m Migrator) AlterColumn(value interface{}, field string) error {
 	return m.RunWithValue(value, func(stmt *gorm.Statement) error {
+		if stmt.Schema == nil {
+			return fmt.Errorf("cubrid: cannot alter column %q: no model schema; pass a model value, not a table name", field)
+		}
 		if f := stmt.Schema.LookUpField(field); f != nil {
 			fileType := m.DB.Migrator().FullDataTypeOf(f)
 			return m.DB.Exec(
