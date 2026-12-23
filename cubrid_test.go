@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
 )
@@ -49,10 +50,13 @@ func TestNew_CustomDriverName(t *testing.T) {
 // Initialize must not mutate the original Config when applying a default DriverName.
 // Sharing one Config across multiple gorm.Open calls must be safe.
 func TestInitialize_NoConfigMutation(t *testing.T) {
-	cfg := &Config{DSN: "cubrid://public:@localhost:33000/demodb"}
-	_ = New(*cfg) // simulate creating a Dialector from a shared config
+	cfg := &Config{Conn: &sql.DB{}, SkipPing: true}
+	if _, err := gorm.Open(&Dialector{Config: cfg}, &gorm.Config{DisableAutomaticPing: true}); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	// The default driver name must be resolved without writing it back.
 	if cfg.DriverName != "" {
-		t.Errorf("Config.DriverName was mutated to %q, want empty string", cfg.DriverName)
+		t.Errorf("Initialize mutated the shared Config: DriverName = %q", cfg.DriverName)
 	}
 }
 
