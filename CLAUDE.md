@@ -40,8 +40,9 @@ flowchart TD
 - `AlterColumn` — CUBRID는 `MODIFY COLUMN` 사용 (베이스는 PostgreSQL 스타일 `ALTER COLUMN TYPE`)
 
 **스키마 조회 방식:**
-- `HasTable`, `HasColumn`, `ColumnTypes` → `INFORMATION_SCHEMA` (CUBRID 11.2+)
-- `HasIndex` → `db_index` 시스템 카탈로그 (INFORMATION_SCHEMA에 statistics 없음)
+- `GetTables`, `HasTable` → `db_class`, `HasColumn` → `db_attribute`, `HasIndex`/`HasConstraint` → `db_index` (현재 사용자 소유만, CUBRID 11.2+)
+- `ColumnTypes` → `SHOW COLUMNS`
+- CUBRID에는 `INFORMATION_SCHEMA`가 없습니다
 
 ## CUBRID 특이사항 (코드 작성 시 주의)
 

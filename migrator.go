@@ -3,19 +3,23 @@ package cubrid
 import (
 	"database/sql"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/migrator"
+	"gorm.io/gorm/schema"
 )
 
 // Migrator implements gorm.Migrator for CUBRID databases.
 // It embeds migrator.Migrator (GORM's common base implementation) and overrides
 // methods that require CUBRID-specific SQL.
 //
-// Schema introspection relies on INFORMATION_SCHEMA (available in CUBRID 11.2+)
-// and CUBRID system catalog tables (db_class, db_index).
+// CUBRID has no information_schema. Introspection reads the catalog views
+// db_class, db_attribute and db_index, limited to one owner (CUBRID 11.2+ lists
+// the classes of every user the caller may read), and SHOW COLUMNS.
 type Migrator struct {
 	migrator.Migrator
 }
@@ -29,13 +33,12 @@ func (m Migrator) CurrentDatabase() string {
 	return name
 }
 
-// GetTables returns all user (non-system) table names in the current database.
+// GetTables returns the current user's tables.
 func (m Migrator) GetTables() (tableList []string, err error) {
 	err = m.DB.Raw(
-		"SELECT table_name FROM information_schema.tables "+
-			"WHERE table_schema = ? AND table_type = 'BASE TABLE' "+
-			"ORDER BY table_name",
-		m.CurrentDatabase(),
+		"SELECT class_name FROM db_class " +
+			"WHERE class_type = 'CLASS' AND is_system_class = 'NO' AND owner_name = CURRENT_USER " +
+			"ORDER BY class_name",
 	).Scan(&tableList).Error
 	return
 }
@@ -43,59 +46,141 @@ func (m Migrator) GetTables() (tableList []string, err error) {
 // HasTable reports whether the table for value exists in the database.
 // value may be a struct, pointer to struct, or table name string.
 func (m Migrator) HasTable(value interface{}) bool {
-	var count int64
-	currentDatabase := m.CurrentDatabase()
-	_ = m.RunWithValue(value, func(stmt *gorm.Statement) error { // #nosec G104
-		return m.DB.Raw(
-			"SELECT count(*) FROM information_schema.tables "+
-				"WHERE table_schema = ? AND table_name = ? AND table_type = 'BASE TABLE'",
-			currentDatabase,
-			strings.ToLower(stmt.Table),
-		).Row().Scan(&count)
-	})
-	return count > 0
+	var found bool
+	m.report(m.RunWithValue(value, func(stmt *gorm.Statement) (err error) {
+		found, err = m.exists(stmt, qualifiedTable(stmt),
+			"SELECT count(*) FROM db_class WHERE class_name = ? AND class_type = 'CLASS'")
+		return err
+	}))
+	return found
 }
 
 // HasColumn reports whether the column field exists in the table for value.
 // field may be the Go struct field name or the DB column name.
 func (m Migrator) HasColumn(value interface{}, field string) bool {
-	var count int64
-	currentDatabase := m.CurrentDatabase()
-	_ = m.RunWithValue(value, func(stmt *gorm.Statement) error { // #nosec G104
+	var found bool
+	m.report(m.RunWithValue(value, func(stmt *gorm.Statement) (err error) {
 		columnName := field
 		if stmt.Schema != nil {
 			if f := stmt.Schema.LookUpField(field); f != nil {
 				columnName = f.DBName
 			}
 		}
-		return m.DB.Raw(
-			"SELECT count(*) FROM information_schema.columns "+
-				"WHERE table_schema = ? AND table_name = ? AND column_name = ?",
-			currentDatabase,
-			strings.ToLower(stmt.Table),
-			columnName,
-		).Row().Scan(&count)
-	})
-	return count > 0
+		found, err = m.exists(stmt, qualifiedTable(stmt),
+			"SELECT count(*) FROM db_attribute WHERE class_name = ? AND attr_name = ? AND attr_type = 'INSTANCE'",
+			strings.ToLower(columnName))
+		return err
+	}))
+	return found
 }
 
 // HasIndex reports whether an index with the given name exists on the table for value.
 func (m Migrator) HasIndex(value interface{}, name string) bool {
-	var count int64
-	_ = m.RunWithValue(value, func(stmt *gorm.Statement) error { // #nosec G104
+	var found bool
+	m.report(m.RunWithValue(value, func(stmt *gorm.Statement) (err error) {
 		if stmt.Schema != nil {
 			if idx := stmt.Schema.LookIndex(name); idx != nil {
 				name = idx.Name
 			}
 		}
-		// db_index is available in all CUBRID versions.
-		return m.DB.Raw(
+		found, err = m.exists(stmt, qualifiedTable(stmt),
 			"SELECT count(*) FROM db_index WHERE class_name = ? AND index_name = ?",
-			strings.ToLower(stmt.Table),
-			name,
-		).Row().Scan(&count)
+			strings.ToLower(name))
+		return err
+	}))
+	return found
+}
+
+// HasConstraint reports whether a foreign key or unique constraint exists.
+// CUBRID backs both with an index of the constraint's name. CHECK constraints
+// are not stored by CUBRID and are never found.
+func (m Migrator) HasConstraint(value interface{}, name string) bool {
+	var found bool
+	m.report(m.RunWithValue(value, func(stmt *gorm.Statement) (err error) {
+		constraint, table := m.GuessConstraintInterfaceAndTable(stmt, name)
+		if constraint != nil {
+			name = constraint.GetName()
+		}
+		if table == "" || table == stmt.Table {
+			table = qualifiedTable(stmt)
+		}
+		found, err = m.exists(stmt, table,
+			"SELECT count(*) FROM db_index WHERE class_name = ? AND index_name = ?",
+			strings.ToLower(name))
+		return err
+	}))
+	return found
+}
+
+// MigrateColumnUnique adds or drops the unique constraint of a column tagged
+// `unique`. SHOW COLUMNS also reports a column as unique when only a unique
+// index covers it, so a constraint is dropped only if it actually exists.
+func (m Migrator) MigrateColumnUnique(value interface{}, field *schema.Field, columnType gorm.ColumnType) error {
+	unique, ok := columnType.Unique()
+	if !ok || field.PrimaryKey || unique == field.Unique {
+		return nil
+	}
+	return m.RunWithValue(value, func(stmt *gorm.Statement) error {
+		name := m.DB.NamingStrategy.UniqueName(stmt.Table, field.DBName)
+		exists := m.DB.Migrator().HasConstraint(value, name)
+		switch {
+		case unique && exists:
+			return m.DB.Migrator().DropConstraint(value, name)
+		case !unique && !exists:
+			return m.DB.Migrator().CreateConstraint(value, name)
+		}
+		return nil
 	})
-	return count > 0
+}
+
+// GetTypeAliases lists the type names DataTypeOf may use for a type that
+// SHOW COLUMNS reports, so AutoMigrate does not alter an unchanged column.
+func (m Migrator) GetTypeAliases(databaseTypeName string) []string {
+	switch strings.ToLower(databaseTypeName) {
+	case "integer":
+		return []string{"int"}
+	case "short", "smallint":
+		return []string{"smallint", "tinyint"}
+	}
+	return nil
+}
+
+// exists runs a catalog count query whose first parameter is the class name,
+// limited to the owner named in table ("owner.table") or else the current user.
+func (m Migrator) exists(stmt *gorm.Statement, table, query string, args ...interface{}) (bool, error) {
+	owner, name := "", table
+	if i := strings.LastIndex(table, "."); i >= 0 {
+		owner, name = table[:i], table[i+1:]
+	}
+	params := append([]interface{}{strings.ToLower(name)}, args...)
+	if owner == "" {
+		query += " AND owner_name = CURRENT_USER"
+	} else {
+		query += " AND owner_name = UPPER(?)"
+		params = append(params, owner)
+	}
+
+	var count int64
+	err := m.DB.Raw(query, params...).Row().Scan(&count)
+	return count > 0, err
+}
+
+// report records a failed lookup. The Has* methods can only return a bool, so
+// without this a failure would look exactly like a missing object.
+func (m Migrator) report(err error) {
+	if err != nil {
+		m.DB.Logger.Error(m.DB.Statement.Context, "cubrid: schema lookup failed: %v", err)
+		_ = m.DB.AddError(fmt.Errorf("cubrid: schema lookup failed: %w", err))
+	}
+}
+
+// qualifiedTable returns the statement's table with its owner when the model
+// names one; GORM keeps only the table part in stmt.Table in that case.
+func qualifiedTable(stmt *gorm.Statement) string {
+	if stmt.Schema != nil && strings.HasSuffix(stmt.Schema.Table, "."+stmt.Table) {
+		return stmt.Schema.Table
+	}
+	return stmt.Table
 }
 
 // RenameTable renames a table.
@@ -149,26 +234,10 @@ func (m Migrator) AlterColumn(value interface{}, field string) error {
 
 // ColumnTypes returns detailed column type information for the table
 // associated with value, in ordinal position order.
-// Requires CUBRID 11.2+ (INFORMATION_SCHEMA support).
 func (m Migrator) ColumnTypes(value interface{}) (columnTypes []gorm.ColumnType, err error) {
-	currentDatabase := m.CurrentDatabase()
 	err = m.RunWithValue(value, func(stmt *gorm.Statement) error {
-		const query = `
-			SELECT
-				column_name,
-				data_type,
-				is_nullable,
-				column_default,
-				character_maximum_length,
-				numeric_precision,
-				numeric_scale,
-				column_key,
-				extra
-			FROM information_schema.columns
-			WHERE table_schema = ? AND table_name = ?
-			ORDER BY ordinal_position`
-
-		rows, rowErr := m.DB.Raw(query, currentDatabase, strings.ToLower(stmt.Table)).Rows()
+		rows, rowErr := m.DB.Raw("SHOW COLUMNS IN ?",
+			clause.Table{Name: strings.ToLower(qualifiedTable(stmt))}).Rows()
 		if rowErr != nil {
 			return rowErr
 		}
@@ -179,6 +248,16 @@ func (m Migrator) ColumnTypes(value interface{}) (columnTypes []gorm.ColumnType,
 			if scanErr != nil {
 				return scanErr
 			}
+			// CUBRID folds names to lower case, while GORM compares them
+			// with the model's column names exactly.
+			if stmt.Schema != nil {
+				for _, dbName := range stmt.Schema.DBNames {
+					if strings.EqualFold(dbName, ct.NameValue.String) {
+						ct.NameValue.String = dbName
+						break
+					}
+				}
+			}
 			columnTypes = append(columnTypes, ct)
 		}
 		return rows.Err()
@@ -186,78 +265,55 @@ func (m Migrator) ColumnTypes(value interface{}) (columnTypes []gorm.ColumnType,
 	return
 }
 
-// scanColumnType reads a single row from INFORMATION_SCHEMA.COLUMNS and
-// returns a populated *migrator.ColumnType.
+// columnTypePattern splits a type such as VARCHAR(100) or NUMERIC(10,2).
+var columnTypePattern = regexp.MustCompile(`^([^(]+?)\s*(?:\((\d+)(?:,\s*(\d+))?\))?$`)
+
+// scanColumnType reads one SHOW COLUMNS row
+// (Field, Type, Null, Key, Default, Extra).
 func scanColumnType(rows *sql.Rows) (*migrator.ColumnType, error) {
 	var (
-		ct           = &migrator.ColumnType{}
-		name         string
-		dataType     string
-		isNullable   string
-		defaultValue sql.NullString
-		charMaxLen   sql.NullInt64
-		numPrecision sql.NullInt64
-		numScale     sql.NullInt64
-		columnKey    sql.NullString
-		extra        sql.NullString
+		name, fullType, isNullable string
+		key, defaultValue, extra   sql.NullString
 	)
-
-	if err := rows.Scan(
-		&name, &dataType, &isNullable, &defaultValue,
-		&charMaxLen, &numPrecision, &numScale, &columnKey, &extra,
-	); err != nil {
+	if err := rows.Scan(&name, &fullType, &isNullable, &key, &defaultValue, &extra); err != nil {
 		return nil, err
 	}
 
+	ct := &migrator.ColumnType{}
 	ct.NameValue = sql.NullString{String: name, Valid: true}
-	ct.DataTypeValue = sql.NullString{String: dataType, Valid: true}
+	ct.ColumnTypeValue = sql.NullString{String: fullType, Valid: true}
 	ct.NullableValue = sql.NullBool{Bool: strings.EqualFold(isNullable, "YES"), Valid: true}
-
-	if columnKey.Valid {
-		ct.PrimaryKeyValue = sql.NullBool{Bool: columnKey.String == "PRI", Valid: true}
-		ct.UniqueValue = sql.NullBool{Bool: columnKey.String == "UNI", Valid: true}
+	ct.PrimaryKeyValue = sql.NullBool{Bool: key.String == "PRI", Valid: true}
+	ct.UniqueValue = sql.NullBool{Bool: key.String == "UNI", Valid: true}
+	ct.AutoIncrementValue = sql.NullBool{
+		Bool:  strings.Contains(strings.ToLower(extra.String), "auto_increment"),
+		Valid: true,
 	}
+	ct.DefaultValueValue = defaultValue
 
-	if extra.Valid && strings.Contains(strings.ToLower(extra.String), "auto_increment") {
-		ct.AutoIncrementValue = sql.NullBool{Bool: true, Valid: true}
+	baseType := fullType
+	if i := strings.Index(baseType, "("); i >= 0 {
+		baseType = strings.TrimSpace(baseType[:i])
 	}
+	ct.DataTypeValue = sql.NullString{String: baseType, Valid: true}
 
-	if defaultValue.Valid {
-		ct.DefaultValueValue = defaultValue
-	}
-
-	if charMaxLen.Valid {
-		ct.LengthValue = charMaxLen
-	} else if numPrecision.Valid {
-		ct.LengthValue = numPrecision
-		ct.DecimalSizeValue = numPrecision
-		if numScale.Valid {
-			ct.ScaleValue = numScale
+	// A length is reported only for character and bit types. GORM compares it
+	// with the field size, which for numbers is the Go bit width.
+	if parts := columnTypePattern.FindStringSubmatch(fullType); parts != nil && parts[2] != "" {
+		first, err := strconv.ParseInt(parts[2], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("parse column type %q: %w", fullType, err)
 		}
-	}
-
-	ct.ColumnTypeValue = sql.NullString{
-		String: buildColumnType(dataType, charMaxLen, numPrecision, numScale),
-		Valid:  true,
+		switch strings.ToUpper(parts[1]) {
+		case "CHAR", "VARCHAR", "NCHAR", "NCHAR VARYING", "BIT", "BIT VARYING":
+			ct.LengthValue = sql.NullInt64{Int64: first, Valid: true}
+		case "NUMERIC", "DECIMAL":
+			ct.DecimalSizeValue = sql.NullInt64{Int64: first, Valid: true}
+			if scale, err := strconv.ParseInt(parts[3], 10, 64); err == nil {
+				ct.ScaleValue = sql.NullInt64{Int64: scale, Valid: true}
+			}
+		}
 	}
 
 	return ct, nil
-}
-
-// buildColumnType constructs the full SQL column type string, e.g. "varchar(100)"
-// or "numeric(10,2)", from INFORMATION_SCHEMA component columns.
-func buildColumnType(dataType string, charMaxLen, numPrecision, numScale sql.NullInt64) string {
-	switch strings.ToLower(dataType) {
-	case "varchar", "char", "nchar", "varnchar":
-		if charMaxLen.Valid {
-			return fmt.Sprintf("%s(%d)", dataType, charMaxLen.Int64)
-		}
-	case "numeric", "decimal":
-		if numPrecision.Valid && numScale.Valid {
-			return fmt.Sprintf("%s(%d,%d)", dataType, numPrecision.Int64, numScale.Int64)
-		} else if numPrecision.Valid {
-			return fmt.Sprintf("%s(%d)", dataType, numPrecision.Int64)
-		}
-	}
-	return dataType
 }

@@ -221,8 +221,11 @@ use `Rows()` to receive the error.
 
 - CUBRID does not support **unsigned** integer types. `uint` fields are mapped
   to their signed equivalents of the next larger size.
-- Schema introspection (`HasTable`, `HasColumn`, `ColumnTypes`, etc.) requires
-  `INFORMATION_SCHEMA` support, available in CUBRID 11.2+.
+- Schema introspection (`HasTable`, `HasColumn`, `ColumnTypes`, etc.) reads the
+  CUBRID catalog (`db_class`, `db_attribute`, `db_index`) and `SHOW COLUMNS`,
+  limited to the current user's tables (or the owner named as `owner.table`),
+  and requires CUBRID 11.2+. A failed lookup is logged; the `Has*`
+  method still returns `false`.
 - `AUTO_INCREMENT` columns use CUBRID's native `AUTO_INCREMENT` attribute.
 
 ## Development setup

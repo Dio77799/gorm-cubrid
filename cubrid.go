@@ -193,7 +193,7 @@ func intSQLType(field *schema.Field) string {
 // floatSQLType maps a float schema field to the appropriate CUBRID SQL type.
 func floatSQLType(field *schema.Field) string {
 	if field.Precision > 0 {
-		return fmt.Sprintf("numeric(%d, %d)", field.Precision, field.Scale)
+		return fmt.Sprintf("numeric(%d,%d)", field.Precision, field.Scale)
 	}
 	if field.Size <= 32 {
 		return "float"
