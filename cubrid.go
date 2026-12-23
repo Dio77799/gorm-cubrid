@@ -104,8 +104,14 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 
 	callbacks.RegisterDefaultCallbacks(db, &callbacks.Config{})
 	// Keep a builder the caller set in gorm.Config.ClauseBuilders.
+	if _, ok := db.ClauseBuilders["ON CONFLICT"]; !ok {
+		db.ClauseBuilders["ON CONFLICT"] = buildOnConflictClause
+	}
 	if _, ok := db.ClauseBuilders["FOR"]; !ok {
 		db.ClauseBuilders["FOR"] = buildLockingClause
+	}
+	if err = db.Callback().Create().Replace("gorm:create", createRowByRow(callbacks.Create(&callbacks.Config{}))); err != nil {
+		return fmt.Errorf("cubrid: register create callback: %w", err)
 	}
 
 	if !dialector.SkipPing {
