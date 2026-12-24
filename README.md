@@ -40,12 +40,12 @@ go get github.com/cubrid-lab/gorm-cubrid
 The CUBRID Go SQL driver must also be installed:
 
 ```bash
-go get github.com/cubrid-labs/cubrid-go
+go get github.com/cubrid-lab/cubrid-go
 ```
 
 `cubrid-go` is a pure Go driver — no CGO or native libraries required.
 
-> **Import path change:** the gorm-cubrid module path is `github.com/cubrid-lab/gorm-cubrid` starting with the first release after v0.1.0; v0.1.0 is published as `github.com/cubrid-labs/gorm-cubrid`. The driver keeps the `github.com/cubrid-labs/cubrid-go` import path until cubrid-go releases under `github.com/cubrid-lab/cubrid-go`. See the [upgrade notes](CHANGELOG.md#upgrade-notes).
+> **Import path change:** the gorm-cubrid module path is `github.com/cubrid-lab/gorm-cubrid` starting with the first release after v0.1.0; v0.1.0 is published as `github.com/cubrid-labs/gorm-cubrid`. The driver import path is `github.com/cubrid-lab/cubrid-go` starting with cubrid-go v0.3.0; cubrid-go v0.2.1 and earlier are published as `github.com/cubrid-labs/cubrid-go`. See the [upgrade notes](docs/releases/v0.2.0.md#upgrade-notes) and [migrating the driver import](docs/TROUBLESHOOTING.md#migrating-the-driver-import).
 
 ## Usage
 
@@ -53,7 +53,7 @@ go get github.com/cubrid-labs/cubrid-go
 package main
 
 import (
-    _ "github.com/cubrid-labs/cubrid-go" // register CUBRID SQL driver
+    _ "github.com/cubrid-lab/cubrid-go" // register CUBRID SQL driver
 
     cubrid "github.com/cubrid-lab/gorm-cubrid"
     "gorm.io/gorm"
@@ -209,12 +209,39 @@ Notes:
 - This works because CUBRID supports `DATETIME` columns and `WHERE ... IS NULL` filters used by GORM soft delete.
 - Soft delete in GORM is application-level behavior (query/update conventions), not a database-native soft-delete feature.
 
+## Upserts
+
+`clause.OnConflict` is rendered as CUBRID's `ON DUPLICATE KEY UPDATE`.
+
+- CUBRID applies it on a clash with **any** unique key, so only the primary key
+  is accepted as a conflict target. Other targets, `OnConstraint` and `Where`
+  return an error.
+- CUBRID has no `VALUES(column)`, so a batch upsert is only possible when the
+  updated columns have the same value in every row. Otherwise upsert the rows
+  one at a time.
+
+## Locking reads
+
+Only `FOR UPDATE` and `FOR UPDATE OF <table>` are supported. `FOR SHARE`,
+`NOWAIT`, `SKIP LOCKED` and other forms return an error. In a subquery GORM does
+not carry that error to the outer query; the clause stays in the SQL, so the
+server rejects it. `Row()` panics on a rejected clause (GORM returns no row);
+use `Rows()` to receive the error.
+
+Upserts of structs are sent one row per statement, so a batch or an association
+save costs one round trip per row. With `SkipDefaultTransaction`, a failing row
+leaves the earlier ones written. A row that turns out to be a duplicate keeps a
+zero primary key.
+
 ## Notes
 
 - CUBRID does not support **unsigned** integer types. `uint` fields are mapped
   to their signed equivalents of the next larger size.
-- Schema introspection (`HasTable`, `HasColumn`, `ColumnTypes`, etc.) requires
-  `INFORMATION_SCHEMA` support, available in CUBRID 11.2+.
+- Schema introspection (`HasTable`, `HasColumn`, `ColumnTypes`, etc.) reads the
+  CUBRID catalog (`db_class`, `db_attribute`, `db_index`) and `SHOW COLUMNS`,
+  limited to the current user's tables (or the owner named as `owner.table`),
+  and requires CUBRID 11.2+. A failed lookup is logged; the `Has*`
+  method still returns `false`.
 - `AUTO_INCREMENT` columns use CUBRID's native `AUTO_INCREMENT` attribute.
 
 ## Development setup

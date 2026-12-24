@@ -4,7 +4,7 @@
 //
 // Users must import the CUBRID SQL driver separately:
 //
-//	import _ "github.com/cubrid-labs/cubrid-go"
+//	import _ "github.com/cubrid-lab/cubrid-go"
 //
 // Then open a connection using the CUBRID DSN format:
 //
@@ -70,7 +70,7 @@ type Dialector struct {
 //
 // Note: The CUBRID SQL driver must be imported separately:
 //
-//	import _ "github.com/cubrid-labs/cubrid-go"
+//	import _ "github.com/cubrid-lab/cubrid-go"
 func Open(dsn string) gorm.Dialector {
 	return &Dialector{Config: &Config{DSN: dsn}}
 }
@@ -105,14 +105,30 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 	}
 
 	callbacks.RegisterDefaultCallbacks(db, &callbacks.Config{})
-	// Keep a LIMIT builder the caller set in gorm.Config.ClauseBuilders.
+	// Keep a builder the caller set in gorm.Config.ClauseBuilders.
 	if _, ok := db.ClauseBuilders["LIMIT"]; !ok {
 		db.ClauseBuilders["LIMIT"] = buildLimitClause
+	}
+	if _, ok := db.ClauseBuilders["ON CONFLICT"]; !ok {
+		db.ClauseBuilders["ON CONFLICT"] = buildOnConflictClause
+	}
+	if _, ok := db.ClauseBuilders["FOR"]; !ok {
+		db.ClauseBuilders["FOR"] = buildLockingClause
+	}
+	if err = db.Callback().Create().Replace("gorm:create", createRowByRow(callbacks.Create(&callbacks.Config{}))); err != nil {
+		return fmt.Errorf("cubrid: register create callback: %w", err)
 	}
 
 	if !dialector.SkipPing {
 		if sqlDB, ok := db.ConnPool.(*sql.DB); ok {
 			if err = sqlDB.Ping(); err != nil {
+				// A pool this call opened is released here, so an application
+				// that retries gorm.Open while the server is down does not
+				// accumulate unreleased pools. A pool the caller supplied
+				// through Config.Conn belongs to the caller and stays open.
+				if dialector.Conn == nil {
+					_ = sqlDB.Close()
+				}
 				return fmt.Errorf("failed to ping database: %w", err)
 			}
 		}
@@ -217,7 +233,7 @@ func intSQLType(field *schema.Field) string {
 // floatSQLType maps a float schema field to the appropriate CUBRID SQL type.
 func floatSQLType(field *schema.Field) string {
 	if field.Precision > 0 {
-		return fmt.Sprintf("numeric(%d, %d)", field.Precision, field.Scale)
+		return fmt.Sprintf("numeric(%d,%d)", field.Precision, field.Scale)
 	}
 	if field.Size <= 32 {
 		return "float"

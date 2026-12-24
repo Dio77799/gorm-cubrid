@@ -26,7 +26,7 @@ flowchart TD
 import (
     "gorm.io/gorm"
     cubrid "github.com/cubrid-lab/gorm-cubrid"
-    _ "github.com/cubrid-labs/cubrid-go"
+    _ "github.com/cubrid-lab/cubrid-go"
 )
 
 db, err := gorm.Open(cubrid.Open("cubrid://dba@localhost:33000/demodb"), &gorm.Config{})

@@ -25,10 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   go mod tidy
   ```
 
-  On macOS use `sed -i ''`. The driver import does not change yet: keep
-  `import _ "github.com/cubrid-labs/cubrid-go"` until cubrid-go publishes a
-  release under `github.com/cubrid-lab/cubrid-go`; the documentation here
-  switches to the new driver path at that point.
+  On macOS use `sed -i ''`. The driver import moved too: cubrid-go v0.3.0
+  is published as `github.com/cubrid-lab/cubrid-go`; see
+  [Migrating the driver import](docs/TROUBLESHOOTING.md#migrating-the-driver-import).
 
 ### Documentation
 - Add the CUBRID Lab brand icon to the README.

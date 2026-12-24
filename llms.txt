@@ -7,7 +7,7 @@ gorm-cubrid is a GORM dialector that enables Go developers to use CUBRID with GO
 Key facts:
 - DSN format: `cubrid://[user[:password]]@host[:port]/database`
 - Install: `go get github.com/cubrid-lab/gorm-cubrid`
-- Also requires: `go get github.com/cubrid-labs/cubrid-go` (pure Go driver, no CGO)
+- Also requires: `go get github.com/cubrid-lab/cubrid-go` (pure Go driver, no CGO)
 - Usage: `gorm.Open(cubrid.Open(dsn), &gorm.Config{})`
 - Supports: AutoMigrate, CRUD, HasOne, HasMany, BelongsTo, ManyToMany, transactions, hooks
 - CUBRID-specific: `bool` → `TINYINT(1)`, no unsigned types, `AUTO_INCREMENT` native

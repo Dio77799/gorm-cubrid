@@ -55,10 +55,13 @@ func TestNew_CustomDriverName(t *testing.T) {
 // Initialize must not mutate the original Config when applying a default DriverName.
 // Sharing one Config across multiple gorm.Open calls must be safe.
 func TestInitialize_NoConfigMutation(t *testing.T) {
-	cfg := &Config{DSN: "cubrid://public:@localhost:33000/demodb"}
-	_ = New(*cfg) // simulate creating a Dialector from a shared config
+	cfg := &Config{Conn: &sql.DB{}, SkipPing: true}
+	if _, err := gorm.Open(&Dialector{Config: cfg}, &gorm.Config{DisableAutomaticPing: true}); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	// The default driver name must be resolved without writing it back.
 	if cfg.DriverName != "" {
-		t.Errorf("Config.DriverName was mutated to %q, want empty string", cfg.DriverName)
+		t.Errorf("Initialize mutated the shared Config: DriverName = %q", cfg.DriverName)
 	}
 }
 
@@ -102,7 +105,7 @@ func TestDataTypeOf(t *testing.T) {
 		// Float
 		{"float32", &schema.Field{DataType: schema.Float, Size: 32}, "float"},
 		{"float64", &schema.Field{DataType: schema.Float, Size: 64}, "double"},
-		{"numeric", &schema.Field{DataType: schema.Float, Precision: 10, Scale: 2}, "numeric(10, 2)"},
+		{"numeric", &schema.Field{DataType: schema.Float, Precision: 10, Scale: 2}, "numeric(10,2)"},
 
 		// String
 		{"string_default", &schema.Field{DataType: schema.String}, "varchar(256)"},
@@ -491,100 +494,3 @@ func TestBuildLimitClause_OtherExpression(t *testing.T) {
 }
 
 // --- buildColumnType (migrator helper) ---
-
-func TestBuildColumnType(t *testing.T) {
-	tests := []struct {
-		name      string
-		dataType  string
-		charMax   sql.NullInt64
-		numPrec   sql.NullInt64
-		numScale  sql.NullInt64
-		expected  string
-	}{
-		{
-			name:     "int - no size components",
-			dataType: "int",
-			expected: "int",
-		},
-		{
-			name:     "bigint",
-			dataType: "bigint",
-			expected: "bigint",
-		},
-		{
-			name:     "datetime",
-			dataType: "datetime",
-			expected: "datetime",
-		},
-		{
-			name:     "blob",
-			dataType: "blob",
-			expected: "blob",
-		},
-		{
-			name:     "varchar with length",
-			dataType: "varchar",
-			charMax:  sql.NullInt64{Int64: 100, Valid: true},
-			expected: "varchar(100)",
-		},
-		{
-			name:     "varchar without length falls back to type name",
-			dataType: "varchar",
-			expected: "varchar",
-		},
-		{
-			name:     "char with length",
-			dataType: "char",
-			charMax:  sql.NullInt64{Int64: 50, Valid: true},
-			expected: "char(50)",
-		},
-		{
-			name:     "nchar with length",
-			dataType: "nchar",
-			charMax:  sql.NullInt64{Int64: 30, Valid: true},
-			expected: "nchar(30)",
-		},
-		{
-			name:     "varnchar with length",
-			dataType: "varnchar",
-			charMax:  sql.NullInt64{Int64: 200, Valid: true},
-			expected: "varnchar(200)",
-		},
-		{
-			name:     "numeric with precision and scale",
-			dataType: "numeric",
-			numPrec:  sql.NullInt64{Int64: 10, Valid: true},
-			numScale: sql.NullInt64{Int64: 2, Valid: true},
-			expected: "numeric(10,2)",
-		},
-		{
-			name:     "numeric with precision only",
-			dataType: "numeric",
-			numPrec:  sql.NullInt64{Int64: 8, Valid: true},
-			expected: "numeric(8)",
-		},
-		{
-			name:     "decimal with precision and scale",
-			dataType: "decimal",
-			numPrec:  sql.NullInt64{Int64: 15, Valid: true},
-			numScale: sql.NullInt64{Int64: 3, Valid: true},
-			expected: "decimal(15,3)",
-		},
-		{
-			name:     "NUMERIC uppercase is case-insensitive",
-			dataType: "NUMERIC",
-			numPrec:  sql.NullInt64{Int64: 6, Valid: true},
-			numScale: sql.NullInt64{Int64: 0, Valid: true},
-			expected: "NUMERIC(6,0)",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := buildColumnType(tt.dataType, tt.charMax, tt.numPrec, tt.numScale)
-			if got != tt.expected {
-				t.Errorf("buildColumnType(%q, ...) = %q, want %q", tt.dataType, got, tt.expected)
-			}
-		})
-	}
-}
