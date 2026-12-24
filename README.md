@@ -210,12 +210,39 @@ Notes:
 - This works because CUBRID supports `DATETIME` columns and `WHERE ... IS NULL` filters used by GORM soft delete.
 - Soft delete in GORM is application-level behavior (query/update conventions), not a database-native soft-delete feature.
 
+## Upserts
+
+`clause.OnConflict` is rendered as CUBRID's `ON DUPLICATE KEY UPDATE`.
+
+- CUBRID applies it on a clash with **any** unique key, so only the primary key
+  is accepted as a conflict target. Other targets, `OnConstraint` and `Where`
+  return an error.
+- CUBRID has no `VALUES(column)`, so a batch upsert is only possible when the
+  updated columns have the same value in every row. Otherwise upsert the rows
+  one at a time.
+
+## Locking reads
+
+Only `FOR UPDATE` and `FOR UPDATE OF <table>` are supported. `FOR SHARE`,
+`NOWAIT`, `SKIP LOCKED` and other forms return an error. In a subquery GORM does
+not carry that error to the outer query; the clause stays in the SQL, so the
+server rejects it. `Row()` panics on a rejected clause (GORM returns no row);
+use `Rows()` to receive the error.
+
+Upserts of structs are sent one row per statement, so a batch or an association
+save costs one round trip per row. With `SkipDefaultTransaction`, a failing row
+leaves the earlier ones written. A row that turns out to be a duplicate keeps a
+zero primary key.
+
 ## Notes
 
 - CUBRID does not support **unsigned** integer types. `uint` fields are mapped
   to their signed equivalents of the next larger size.
-- Schema introspection (`HasTable`, `HasColumn`, `ColumnTypes`, etc.) requires
-  `INFORMATION_SCHEMA` support, available in CUBRID 11.2+.
+- Schema introspection (`HasTable`, `HasColumn`, `ColumnTypes`, etc.) reads the
+  CUBRID catalog (`db_class`, `db_attribute`, `db_index`) and `SHOW COLUMNS`,
+  limited to the current user's tables (or the owner named as `owner.table`),
+  and requires CUBRID 11.2+. A failed lookup is logged; the `Has*`
+  method still returns `false`.
 - `AUTO_INCREMENT` columns use CUBRID's native `AUTO_INCREMENT` attribute.
 
 ## Development setup
