@@ -61,7 +61,7 @@ body:
       description: Go version, CUBRID version, OS, GORM version
       placeholder: |
         - Go: 1.22
-        - CUBRID: 11.2
+        - CUBRID: 11.4
         - GORM: 1.25
         - OS: Ubuntu 22.04
     validations:

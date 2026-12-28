@@ -14,7 +14,7 @@ test:
 test-verbose:
 	go test -v -race -count=1 ./...
 
-## Integration tests (requires CUBRID 11.2+ running on localhost:33000)
+## Integration tests (requires CUBRID 11.4, as CI, or 11.2 on localhost:33000)
 ## Set CUBRID_DSN to override the default connection string.
 CUBRID_DSN ?= cubrid://dba:@localhost:33000/demodb
 test-integration:

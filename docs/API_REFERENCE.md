@@ -100,19 +100,19 @@ Maps GORM schema types to CUBRID SQL types:
 
 | GORM Type | CUBRID SQL Type | Notes |
 |-----------|----------------|-------|
-| `Bool` | `TINYINT(1)` | CUBRID has no native boolean |
+| `Bool` | `TINYINT(1)` | Rejected by CUBRID; use `type:smallint` ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) |
 | `Int` (≤8 bit) | `TINYINT` | |
 | `Int` (≤16 bit) | `SMALLINT` | |
 | `Int` (≤32 bit) | `INT` | |
 | `Int` (>32 bit) | `BIGINT` | |
-| `Uint` | Same as `Int` | CUBRID has no unsigned types |
+| `Uint` | Same as `Int` | CUBRID has no unsigned types; large `uint16` and `uint32` values overflow |
 | `Float` (≤32 bit) | `FLOAT` | |
 | `Float` (>32 bit) | `DOUBLE` | |
 | `Float` (precision>0) | `NUMERIC(p,s)` | |
 | `String` (size<65536) | `VARCHAR(n)` | Default size: 256 |
-| `String` (size≥65536) | `CLOB` | |
+| `String` (size≥65536) | `CLOB` | Reads return a LOB locator |
 | `Time` | `DATETIME` | |
-| `Bytes` | `BLOB` | |
+| `Bytes` | `BLOB` | Reads return a LOB locator |
 
 ### `Migrator(db *gorm.DB) gorm.Migrator`
 
@@ -195,8 +195,6 @@ db.AutoMigrate(&User{}, &Product{}, &Order{})
 ## Limitations
 
 - No `RETURNING` clause support
-- No JSON data type
-- No native boolean (uses `TINYINT(1)`)
-- No unsigned integer types
-- DDL auto-commits (not transactional)
+- No JSON query helpers; a `string` field with `type:json` creates a native `JSON` column
+- `bool`, large unsigned values and LOB columns need an explicit column type: see [known limitations](../README.md#known-limitations)
 - No sequence/serial — uses `AUTO_INCREMENT`

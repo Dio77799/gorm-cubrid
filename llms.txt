@@ -1,8 +1,8 @@
 # gorm-cubrid
 
-> GORM database driver for CUBRID. Provides full ORM support including AutoMigrate, CRUD operations, associations, transactions, and hooks for Go 1.21+ applications.
+> GORM database driver for CUBRID. Supports AutoMigrate, CRUD operations, associations, transactions and hooks for Go 1.21+ applications, with the known limitations listed below.
 
-gorm-cubrid is a GORM dialector that enables Go developers to use CUBRID with GORM's full feature set — models, migrations, associations, hooks, and transactions. It connects to CUBRID via the cubrid-go pure Go driver.
+gorm-cubrid is a GORM dialector for using CUBRID with GORM models, migrations, associations, hooks and transactions. It connects to CUBRID via the cubrid-go pure Go driver.
 
 Key facts:
 - DSN format: `cubrid://[user[:password]]@host[:port]/database`
@@ -10,8 +10,13 @@ Key facts:
 - Also requires: `go get github.com/cubrid-lab/cubrid-go` (pure Go driver, no CGO)
 - Usage: `gorm.Open(cubrid.Open(dsn), &gorm.Config{})`
 - Supports: AutoMigrate, CRUD, HasOne, HasMany, BelongsTo, ManyToMany, transactions, hooks
-- CUBRID-specific: `bool` → `TINYINT(1)`, no unsigned types, `AUTO_INCREMENT` native
-- Schema introspection requires CUBRID 11.2+ (`INFORMATION_SCHEMA`)
+- Server versions: live tests run in CI on CUBRID 11.4 and passed on 11.2.9 on 2026-12-28; other versions are not covered
+- `bool` fields need `gorm:"type:smallint"`: the default `TINYINT(1)` is a syntax error on CUBRID
+- `uint16` and `uint32` map to signed types of the same width: use `type:integer` (not `type:int`) and `type:bigint`
+- `[]byte` (`BLOB`) and strings of size 65536 or more (`CLOB`) read back a LOB locator, not the content: use `type:bit varying(n)` and `type:varchar(n)`
+- JSON: CUBRID has a native `JSON` type, use a `string` field with `gorm:"type:json"`
+- DDL is transactional on CUBRID: rolling back `db.Transaction` undoes `CREATE TABLE`, an added column, `DROP INDEX` and `DROP TABLE`; other DDL has no rollback test
+- `AUTO_INCREMENT` is native. Schema introspection reads `db_class`, `db_attribute`, `db_index` and `SHOW COLUMNS`; CUBRID has no `INFORMATION_SCHEMA`
 
 ## Docs
 

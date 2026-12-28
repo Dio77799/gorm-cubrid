@@ -77,6 +77,14 @@ Preserve existing branch protections, CI gates, integration tests, releases
 and protected security paths. No automatic approval follows from green CI or
 AI summaries.
 
+## Support claims
+
+The README sections "Requirements", "Supported Features" and "Known limitations"
+are the authoritative support statement; `llms.txt` and `docs/API_REFERENCE.md`
+repeat it. Update them in the same PR as the behavior. A claim needs a live test
+in `integration/` or a recorded run on a named CUBRID version. Do not carry
+over assumptions from MySQL or another database.
+
 ## Validation
 - `go test ./...`
 - `make vet`

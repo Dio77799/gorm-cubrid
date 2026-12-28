@@ -92,7 +92,13 @@ type vPet struct {
 // differ.
 func TestAssociationSaveOfSeveralParents(t *testing.T) {
 	db := open(t)
-	drop := func() { _ = db.Migrator().DropTable(&vPet{}, &vOwner{}) }
+	// DropTable drops its arguments from last to first, and CUBRID refuses to
+	// drop a parent that a child still references: name the parent first.
+	drop := func() {
+		if err := db.Migrator().DropTable(&vOwner{}, &vPet{}); err != nil {
+			t.Errorf("drop: %v", err)
+		}
+	}
 	drop()
 	if err := db.AutoMigrate(&vOwner{}, &vPet{}); err != nil {
 		t.Fatalf("AutoMigrate: %v", err)

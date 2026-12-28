@@ -35,7 +35,7 @@ mistaking bots for people, or adding mandatory attribution boilerplate.
 |---|---|---|
 | Go | 1.21+ | Build and test |
 | Git | any | Version control |
-| CUBRID | 11.2+ | Integration tests only |
+| CUBRID | 11.4 (as CI) or 11.2 | Integration tests only |
 | Docker | any | Integration tests via `docker-compose` |
 
 ## Getting Started
@@ -59,6 +59,8 @@ For bug fixes or behavioral features, start from a reviewed interface/SQL/transa
 ## CUBRID correctness and regression evidence
 
 For changes to GORM SQL/DDL, catalog and actual migration outcomes, read [this repository's engineering invariants](docs/ENGINEERING_INVARIANTS.md) **before** implementation and review. The requirements follow the GORM adapter and its own query/migration contracts, not another package's failure reports or test results. In the pull request, describe the behavioral invariant affected, the normal and failure cases tested, and which checks were offline, real CUBRID or independently compared with JDBC. State the exact CUBRID/runtime/driver versions and test outcomes when claiming database compatibility. **Do not mark tests as passed when they were skipped, missing or never executed.**
+
+When a change alters what works on CUBRID, update the README sections "Requirements", "Supported Features" and "Known limitations", plus `llms.txt` and `docs/API_REFERENCE.md`, in the same PR. State only what a test or a recorded run on a named CUBRID version showed, not what another database does.
 
 For documentation-only or nonbehavioral changes, explain why a database run is unnecessary rather than manufacturing an integration result. The final **release candidate** still follows the repository's full live-CUBRID release gate, separate from ordinary PR path optimization. These expectations supplement, and do not weaken, the established review/CI rules.
 

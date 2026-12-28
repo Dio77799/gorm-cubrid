@@ -5,7 +5,7 @@
 ## 프로젝트 개요
 
 GitHub 저장소 `cubrid-lab/gorm-cubrid` (Go module 경로 `github.com/cubrid-lab/gorm-cubrid`)는 [GORM](https://gorm.io/) ORM의 CUBRID 데이터베이스 드라이버입니다.
-`gorm.Dialector` 인터페이스를 구현하며, CUBRID 11.2+ 를 대상으로 합니다.
+`gorm.Dialector` 인터페이스를 구현하며, CUBRID 11.4(CI)와 11.2에서 확인했습니다. 지원 범위의 기준은 [README Requirements](README.md#requirements)입니다.
 
 ## 파일 구조
 
@@ -40,7 +40,7 @@ flowchart TD
 - `AlterColumn` — CUBRID는 `MODIFY COLUMN` 사용 (베이스는 PostgreSQL 스타일 `ALTER COLUMN TYPE`)
 
 **스키마 조회 방식:**
-- `GetTables`, `HasTable` → `db_class`, `HasColumn` → `db_attribute`, `HasIndex`/`HasConstraint` → `db_index` (현재 사용자 소유만, CUBRID 11.2+)
+- `GetTables`, `HasTable` → `db_class`, `HasColumn` → `db_attribute`, `HasIndex`/`HasConstraint` → `db_index` (현재 사용자 소유만)
 - `ColumnTypes` → `SHOW COLUMNS`
 - CUBRID에는 `INFORMATION_SCHEMA`가 없습니다
 
@@ -48,7 +48,7 @@ flowchart TD
 
 1. **Unsigned 타입 없음** — `uint*`는 동일 크기 signed 타입으로 매핑 (`uint32` → `int`)
 2. **RETURNING 미지원** — `callbacks.Config{}`에서 WithReturning 사용 금지
-3. **데이터 타입 이름** — `tinyint(1)` (bool), `clob` (large string), `blob` (bytes)
+3. **데이터 타입 이름** — `tinyint(1)` (bool, CUBRID에서 문법 오류, #75), `clob` (large string), `blob` (bytes). LOB 컬럼은 읽을 때 내용이 아니라 locator가 돌아옵니다
 4. **AUTO_INCREMENT** — MySQL과 동일한 컬럼 속성 문법 지원
 5. **식별자 쿼팅** — 백틱 `` ` `` 사용 (MySQL 호환), 이중 백틱으로 이스케이프
 6. **문자열 크기 경계** — `size >= 65536` → `CLOB`, 미만 → `VARCHAR(n)`
@@ -77,7 +77,7 @@ go vet ./...
 
 - **단위 테스트** (`cubrid_test.go`): CUBRID 서버 없이 실행 가능. `DataTypeOf`, `QuoteTo`,
   `BindVarTo`, `Explain`, `buildColumnType` 등 순수 로직 커버.
-- **통합 테스트**: `integration/` 모듈의 `//go:build integration` 테스트가 CI에서 CUBRID 11.4를 대상으로 실행됩니다. 실제 쿼리, 테이블 하나의 `AutoMigrate`, CRUD, 트랜잭션 commit/rollback만 검증하며, 그 밖의 마이그레이션·조회 동작은 검증된 것으로 간주하지 마세요.
+- **통합 테스트**: `integration/` 모듈의 `//go:build integration` 테스트가 CI에서 CUBRID 11.4를 대상으로 실행됩니다. 거기에 테스트가 없는 마이그레이션·조회 동작은 검증된 것으로 간주하지 마세요.
 
 ## 의존성
 

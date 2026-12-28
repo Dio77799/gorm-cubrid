@@ -72,7 +72,7 @@ Release automation may prepare a candidate PR, but **must not skip the review, r
 
 **Scope:** This is a policy requirement. Existing green CI runs are not reclassified as complete integration evidence. Implementation of new CI jobs, server provisioning and tests must be separately reviewed. No automatic 1.0 release is authorized by this document.
 
-**GORM-specific blocker:** `.github/workflows/ci.yml` defines a CUBRID 11.3 service on **push** only and runs `go test -tags integration`, but repository guidance reports that no integration-tagged tests exist. A green job without SQL assertions is not evidence. Implement live CRUD, relationship, association, transaction, generated ID and actual AutoMigrate/catalog assertions. Use a disposable test database, and require full live evidence on a release candidate, including one or more versions explicitly declared supported. Confirm behavior with the version of `cubrid-go` actually installed by a consumer.
+**GORM-specific blocker:** `.github/workflows/ci.yml` runs the live tests in `integration/` against CUBRID 11.4 on every push to `main` and on every pull request to `main` that changes more than documentation. The job fails when no test runs or one is skipped. The release tracker decides which live cases are still missing. Use a disposable test database, and require full live evidence on a release candidate, including one or more versions explicitly declared supported. Confirm behavior with the version of `cubrid-go` actually installed by a consumer.
 
 Implementation tracker: [#43](https://github.com/cubrid-lab/gorm-cubrid/issues/43).
 

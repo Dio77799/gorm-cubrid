@@ -20,7 +20,7 @@ Do not use `make check-all` as a nonmutating validation: it invokes `gofmt -w .`
 
 ## Real CUBRID integration
 
-Live tests are in `integration/` (a separate Go module) and run in CI against `cubrid/cubrid:11.4`. Locally, start a disposable server and run `make test-integration`; `CUBRID_DSN` defaults to `cubrid://dba:@localhost:33000/demodb`. Without a reachable server they fail rather than skip. They cover a real query, `AutoMigrate` creating one table, create/read/update/delete, and transaction commit and rollback; other migration and query behavior is still unverified. Never point them at production data.
+Live tests are in `integration/` (a separate Go module) and run in CI against `cubrid/cubrid:11.4`. Locally, start a disposable server and run `make test-integration`; `CUBRID_DSN` defaults to `cubrid://dba:@localhost:33000/demodb`. Without a reachable server they fail rather than skip. Behavior without a test there is still unverified. Never point them at production data.
 
 ## ORM setup and compatibility boundaries
 

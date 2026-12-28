@@ -17,4 +17,4 @@
 
 ## Compatibility
 
-Go 1.21+, GORM v2, CUBRID 10.2–11.4
+Go 1.21+, GORM v2, and the server versions listed in the [README requirements](README.md#requirements)

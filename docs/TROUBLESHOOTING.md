@@ -18,7 +18,7 @@ flowchart TD
 
     DSN --> Fix1[Verify cubrid:// URL scheme]
     TypeMap --> Fix2[Review DataTypeOf mapping]
-    DDL --> Fix3[Check auto-commit behavior]
+    DDL --> Fix3[Check transaction and type limits]
     SQL --> Fix4[Review CUBRID SQL differences]
 ```
 
@@ -84,9 +84,28 @@ On macOS use `sed -i ''`. Run the commands in each Go module separately: the `fi
 
 ## Type Mapping Issues
 
-### Boolean fields stored as 0/1
+### `AutoMigrate` fails with a syntax error on a `bool` field
 
-**Expected behavior**: CUBRID has no native `BOOLEAN` type. GORM maps `bool` fields to `TINYINT(1)`. Values are stored as `0` (false) and `1` (true).
+**Cause**: CUBRID has no `BOOLEAN` column type. The dialect sends `TINYINT(1)`, and CUBRID rejects the `(1)` with error -493 ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)).
+
+**Solution**: Name the column type. Values are stored as `0` (false) and `1` (true).
+```go
+type Feature struct {
+    Enabled bool `gorm:"type:smallint"`
+}
+```
+
+### `[]byte` or a large string reads back as unreadable bytes
+
+**Cause**: `BLOB` and `CLOB` columns return a LOB locator, the reference to the stored content, instead of the content ([cubrid-go#115](https://github.com/cubrid-lab/cubrid-go/issues/115)).
+
+**Solution**: Use a type that is not a LOB:
+```go
+type Document struct {
+    Thumbnail []byte `gorm:"type:bit varying(8000)"`   // up to 1000 bytes
+    Body      string `gorm:"type:varchar(1000000)"`
+}
+```
 
 ### Large strings truncated
 
@@ -99,26 +118,29 @@ cubrid.New(cubrid.Config{DSN: dsn, DefaultStringSize: 4096})
 
 // Option 2: Use field tags
 type Article struct {
-    Content string `gorm:"type:clob"`       // Use CLOB for very large text
-    Summary string `gorm:"type:varchar(2000)"` // Explicit size
+    Content string `gorm:"type:varchar(1000000)"` // Very large text; not CLOB, see above
+    Summary string `gorm:"type:varchar(2000)"`    // Explicit size
 }
 ```
 
 ### No unsigned integers
 
-CUBRID does not support `UNSIGNED` integer types. All `uint` fields in Go models are mapped to their signed equivalents (`TINYINT`, `SMALLINT`, `INT`, `BIGINT`). This is safe for most use cases but be aware of the range difference for `uint64` values near `math.MaxInt64`.
+CUBRID does not support `UNSIGNED` integer types. All `uint` fields in Go models are mapped to their signed equivalents (`TINYINT`, `SMALLINT`, `INT`, `BIGINT`). A `uint16` above 32767 or a `uint32` above 2147483647 therefore fails with error -494. Use `gorm:"type:integer"` and `gorm:"type:bigint"` for them. `type:int` does not help, because GORM reads it as its own size-based type. A `uint64` above `math.MaxInt64` is refused by Go's `database/sql`.
 
 ## Migration Issues
 
-### DDL auto-commits
+### A failed migration leaves some changes behind
 
-CUBRID auto-commits DDL statements. This means `AutoMigrate` changes cannot be rolled back within a transaction:
+**Cause**: `AutoMigrate` sends several statements. Outside a transaction, and with the default `autocommit=true`, each one commits by itself.
+
+**Solution**: Run it in a transaction. CUBRID does not commit DDL implicitly, so a rollback undoes the schema changes and the rows written earlier in the same transaction:
 ```go
-// ⚠️ Transaction wrapping has no effect on DDL
-tx := db.Begin()
-tx.AutoMigrate(&User{})  // This auto-commits immediately
-tx.Rollback()             // Won't undo the migration
+err := db.Transaction(func(tx *gorm.DB) error {
+    return tx.AutoMigrate(&User{}, &Order{})
+})
 ```
+
+Live tests cover the rollback of `CREATE TABLE`, an added column, `DROP INDEX` and `DROP TABLE`. Other DDL is not covered. Test a migration with `ALTER TABLE` on a copy of your data first.
 
 ### `AutoMigrate` creates indexes after table
 
@@ -128,7 +150,7 @@ This is by design. CUBRID requires indexes to be created in separate statements 
 
 ### No `RETURNING` clause
 
-CUBRID does not support `INSERT ... RETURNING` or `UPDATE ... RETURNING`. GORM's `Create` method issues a separate `SELECT` to retrieve auto-generated values.
+CUBRID does not support `INSERT ... RETURNING` or `UPDATE ... RETURNING`. `Create` reads a generated key from the driver's `LastInsertId`.
 
 ### Identifier quoting
 
@@ -149,7 +171,7 @@ CUBRID needs 10-15 seconds to fully initialize. Use health checks:
 ```yaml
 services:
   cubrid:
-    image: cubrid/cubrid:11.2
+    image: cubrid/cubrid:11.4
     ports:
       - "33000:33000"
     healthcheck:
