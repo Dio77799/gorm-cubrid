@@ -230,6 +230,24 @@ Notes:
 - This works because CUBRID supports `DATETIME` columns and `WHERE ... IS NULL` filters used by GORM soft delete.
 - Soft delete in GORM is application-level behavior (query/update conventions), not a database-native soft-delete feature.
 
+## Limited updates and deletes
+
+`Limit` and `Order` apply to `UPDATE`, including soft deletes. `DELETE` accepts
+`Limit` only: CUBRID has no `DELETE ... ORDER BY`, so `Order` with `Limit`
+returns an error and deletes nothing. So does `Limit` on a delete that also
+selects associations, because GORM would delete the associations of every given
+row. `Offset` returns an error for both. For a delete, these errors come before
+any `BeforeDelete` hook runs.
+
+`db.First(&user).Delete(&user)` in one chain returns the `Order` with `Limit`
+error too, because the delete inherits the `ORDER BY` and `LIMIT 1` of `First`.
+`Last` does the same. Call `db.Delete(&user)` separately, or use `Take`, which
+adds no order. A soft delete accepts both and is not affected.
+
+An `UPDATE` with `Limit` still saves the associations of every model in the slice
+that you pass, also of rows that the limit leaves out. Add
+`Omit(clause.Associations)` when the slice can hold more models than the limit.
+
 ## Upserts
 
 `clause.OnConflict` is rendered as CUBRID's `ON DUPLICATE KEY UPDATE`.
