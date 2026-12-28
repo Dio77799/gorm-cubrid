@@ -92,16 +92,15 @@ the note. See [RELEASE_NOTES_QUALITY.md](RELEASE_NOTES_QUALITY.md).
   `scripts/release_notes_quality.py` (run on the PR) rejects generated `* `
   bullets and section names such as `BREAKING CHANGES` (use `Upgrade notes`),
   and each entry needs a `by @username` credit.
-- `sync-release-notes.yml` runs only **after** the merge, on `main`, and fails
-  if any note contains `github.com/cubrid-labs/gorm-cubrid`. The PR check does
-  not catch this. In the note, name the old module path without the `github.com/`
-  prefix, or link to the CHANGELOG upgrade notes.
+- The same check rejects any `github.com/cubrid-labs/gorm-cubrid` link. In the
+  note, name the old module path without the `github.com/` prefix, or link to
+  the CHANGELOG upgrade notes.
 - Date the note's heading (`## vX.Y.Z (YYYY-MM-DD)`) with the planned tag
   date. If the tag slips to another day, correct the date in a follow-up
-  `docs:` PR; after it merges, `sync-release-notes.yml` updates the existing
-  GitHub Release description.
-- Merging the note before the tag exists is safe: the sync workflow skips
-  versions that have no GitHub Release.
+  `docs:` PR. No workflow copies a note to GitHub: if the Release already exists,
+  update its description with the procedure in
+  [HISTORICAL_RELEASE_BODY_REPAIRS.md](HISTORICAL_RELEASE_BODY_REPAIRS.md).
+- Merging the note before the tag exists is safe: step 4 is what publishes it.
 - For the first release under the new module path, repoint the README's
   "Import path change" link from `CHANGELOG.md#upgrade-notes` to
   `docs/releases/vX.Y.Z.md#upgrade-notes` in the same PR. The CHANGELOG anchor

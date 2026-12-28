@@ -21,6 +21,9 @@ ALLOWED = {
     "Documentation", "CI", "Tests",
 }
 RAW_GENERATED = re.compile(r"^(?:\*\s+|-\s+\*\*(?:feat|fix|chore|ci|docs|test):)", re.I)
+# The organization was renamed, so a link to the old path is stale. Name the old
+# module path without the `github.com/` prefix.
+STALE_LINK = "github.com/cubrid-labs/gorm-cubrid"
 # Give each user-visible change its own traceable credit. Compatibility and
 # Upgrade notes may describe factual constraints without an author byline.
 ATTRIBUTED_SECTIONS = {
@@ -55,6 +58,8 @@ def violations(text: str, version: str, repository: str) -> list[str]:
         if title not in ALLOWED:
             errors.append(f"nonstandard section: {title}")
 
+    if STALE_LINK in text:
+        errors.append(f"stale organization link: {STALE_LINK}")
     full = [line for line in lines if line.startswith("**Full Changelog:**")]
     if len(full) != 1 or lines[-1] != full[0]:
         errors.append("expected exactly one Full Changelog link at the end")
@@ -67,6 +72,10 @@ def violations(text: str, version: str, repository: str) -> list[str]:
             or links[0].endswith(f"...{version}")
         ):
             errors.append("Full Changelog must end at this version's tag")
+
+    outside = lines[: sections[0][0]] if sections else lines
+    if any(line.startswith(("- ", "* ")) for line in outside):
+        errors.append("list entry outside a section")
 
     seen: set[str] = set()
     bullets = 0
