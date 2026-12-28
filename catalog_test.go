@@ -226,3 +226,51 @@ func TestMigrateColumnUniqueKeepsUniqueIndex(t *testing.T) {
 		t.Errorf("queries = %v", fake.queries)
 	}
 }
+
+// The error of one lookup stays on the handle, and GORM runs no query on a
+// handle with an error. The next lookup must still ask the server.
+func TestCatalogLookupsWorkAfterFailedLookup(t *testing.T) {
+	boom := errors.New("catalog unavailable")
+	for name, call := range map[string]func(gorm.Migrator) bool{
+		"table":      func(m gorm.Migrator) bool { return m.HasTable(&catalogUser{}) },
+		"column":     func(m gorm.Migrator) bool { return m.HasColumn(&catalogUser{}, "Name") },
+		"index":      func(m gorm.Migrator) bool { return m.HasIndex(&catalogUser{}, "IdxUserName") },
+		"constraint": func(m gorm.Migrator) bool { return m.HasConstraint(&catalogUser{}, "fk_x") },
+		"database":   func(m gorm.Migrator) bool { return m.CurrentDatabase() == "demodb" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			failed := false
+			db, _ := openCatalogFake(t, func(query string) ([]string, [][]driver.Value, error) {
+				switch {
+				case !failed:
+					failed = true
+					return nil, nil, boom
+				case strings.Contains(query, "database()"):
+					return []string{"database()"}, [][]driver.Value{{"demodb"}}, nil
+				}
+				return countOne(query)
+			})
+			m := db.Migrator().(Migrator)
+			if m.HasColumn(&catalogUser{}, "Name") {
+				t.Fatal("the first lookup should fail")
+			}
+			if !call(m) {
+				t.Error("the lookup after a failed one did not use the server's answer")
+			}
+			if got := m.DB.Error; !errors.Is(got, boom) || strings.Count(got.Error(), boom.Error()) != 1 {
+				t.Errorf("the first error should be kept once, db.Error = %v", got)
+			}
+		})
+	}
+}
+
+// A dry run prints changes instead of running them, but lookups only read.
+func TestCatalogLookupsReadInDryRun(t *testing.T) {
+	db, fake := openCatalogFake(t, countOne)
+	if !db.Session(&gorm.Session{DryRun: true}).Migrator().HasTable(&catalogUser{}) {
+		t.Error("HasTable should report the table in a dry run")
+	}
+	if len(fake.queries) != 1 {
+		t.Errorf("queries = %v, want one lookup", fake.queries)
+	}
+}

@@ -28,8 +28,8 @@ type Migrator struct {
 func (m Migrator) CurrentDatabase() string {
 	var name string
 	//nolint:errcheck // CurrentDatabase is a GORM interface method that returns string only;
-	// the error from Scan is safely ignored — empty string is acceptable fallback.
-	_ = m.DB.Raw("SELECT database()").Row().Scan(&name) // #nosec G104
+	// the error is safely ignored — empty string is acceptable fallback.
+	_ = m.lookup(&name, "SELECT database()") // #nosec G104
 	return name
 }
 
@@ -161,8 +161,19 @@ func (m Migrator) exists(stmt *gorm.Statement, table, query string, args ...inte
 	}
 
 	var count int64
-	err := m.DB.Raw(query, params...).Row().Scan(&count)
+	err := m.lookup(&count, query, params...)
 	return count > 0, err
+}
+
+// lookup reads one value from the server into dest. GORM runs no query on a
+// handle that holds an error or is in dry-run mode, and Row then returns nil.
+// report leaves the error of a failed lookup on m.DB, so a lookup uses a
+// session of its own that has neither.
+func (m Migrator) lookup(dest interface{}, query string, params ...interface{}) error {
+	tx := m.DB.Session(&gorm.Session{})
+	tx.Error = nil
+	tx.DryRun = false
+	return tx.Raw(query, params...).Scan(dest).Error
 }
 
 // report records a failed lookup. The Has* methods can only return a bool, so
