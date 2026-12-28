@@ -1,0 +1,115 @@
+//go:build integration
+
+package integration
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type queryRow struct {
+	ID   int    `gorm:"primaryKey;autoIncrement"`
+	Kind string `gorm:"size:16"`
+	N    *int
+}
+
+// queryTable holds rows 1 to 5: kinds a a b b b, and n = 10 20 30 40 NULL.
+func queryTable(t *testing.T, db *gorm.DB) string {
+	t.Helper()
+	table := fmt.Sprintf("gorm_query_%d", time.Now().UnixNano())
+	if err := db.Table(table).AutoMigrate(&queryRow{}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec("DROP TABLE IF EXISTS `" + table + "`") })
+	n := []int{10, 20, 30, 40}
+	rows := []queryRow{{Kind: "a", N: &n[0]}, {Kind: "a", N: &n[1]}, {Kind: "b", N: &n[2]}, {Kind: "b", N: &n[3]}, {Kind: "b"}}
+	if err := db.Table(table).Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Every generated ID must be the one the server stored for that row.
+	for i, r := range rows {
+		var got queryRow
+		if err := db.Table(table).First(&got, r.ID).Error; err != nil || got.Kind != r.Kind ||
+			(r.N == nil) != (got.N == nil) || r.N != nil && *got.N != *r.N {
+			t.Fatalf("row %d: stored %+v, created %+v, error %v", i, got, r, err)
+		}
+	}
+	return table
+}
+
+// Each clause must select the right rows, not only produce accepted SQL.
+func TestQueryClausesSelectTheRightRows(t *testing.T) {
+	db := open(t)
+	table := queryTable(t, db)
+	q := func() *gorm.DB { return db.Table(table) }
+	for name, tc := range map[string]struct {
+		tx   *gorm.DB
+		want string
+	}{
+		"struct":               {q().Where(&queryRow{Kind: "a"}), "[1 2]"},
+		"IN":                   {q().Where("id IN ?", []int{2, 4}), "[2 4]"},
+		"empty IN":             {q().Where("id IN ?", []int{}), "[]"},
+		"OR":                   {q().Where("id = ?", 1).Or("n = ?", 40), "[1 4]"},
+		"NOT":                  {q().Not("kind = ?", "b"), "[1 2]"},
+		"NULL":                 {q().Where("n IS NULL"), "[5]"},
+		"limit and offset":     {q().Limit(2).Offset(1), "[2 3]"},
+		"offset without limit": {q().Offset(3), "[4 5]"},
+		"limit zero":           {q().Limit(0), "[]"},
+		"subquery":             {q().Where("n > (?)", q().Select("AVG(n)")), "[3 4]"},
+		"FOR UPDATE":           {q().Where("id = ?", 3).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}), "[3]"},
+	} {
+		var ids []int
+		if err := tc.tx.Order("id").Pluck("id", &ids).Error; err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else if got := fmt.Sprint(ids); got != tc.want {
+			t.Errorf("%s: rows %s, want %s", name, got, tc.want)
+		}
+	}
+
+	var groups []struct {
+		Kind  string
+		Total int
+	}
+	err := q().Select("kind, COUNT(*) AS total").Group("kind").Having("COUNT(*) > ?", 2).Scan(&groups).Error
+	if got := fmt.Sprint(groups); err != nil || got != "[{b 3}]" {
+		t.Errorf("GROUP BY: %s, error %v, want [{b 3}]", got, err)
+	}
+}
+
+// The dialect must refuse a lock that CUBRID does not have, and return no row.
+// The server would refuse it too, so the text shows who did.
+func TestUnsupportedLockReturnsNoRows(t *testing.T) {
+	db := open(t)
+	table := queryTable(t, db)
+	for _, lock := range []clause.Locking{
+		{Strength: clause.LockingStrengthShare},
+		{Strength: clause.LockingStrengthUpdate, Options: clause.LockingOptionsNoWait},
+	} {
+		var rows []queryRow
+		err := db.Table(table).Clauses(lock).Find(&rows).Error
+		if err == nil || !strings.Contains(err.Error(), "cubrid: unsupported locking clause") || len(rows) != 0 {
+			t.Errorf("%v: error %v, %d rows", lock, err, len(rows))
+		}
+	}
+}
+
+// One bad row in a batch must leave none of the batch behind, even without
+// GORM's own transaction around the statement.
+func TestFailedBatchCreateStoresNothing(t *testing.T) {
+	db := open(t)
+	table := queryTable(t, db)
+	batch := []queryRow{{Kind: "c"}, {Kind: "a kind that is far too long"}, {Kind: "d"}}
+	err := db.Session(&gorm.Session{SkipDefaultTransaction: true}).Table(table).Create(&batch).Error
+	if err == nil {
+		t.Fatal("the value is longer than its column, but Create returned no error")
+	}
+	var count int64
+	if err := db.Table(table).Count(&count).Error; err != nil || count != 5 {
+		t.Fatalf("%d rows, error %v, want the 5 from before", count, err)
+	}
+}
