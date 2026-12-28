@@ -62,6 +62,8 @@ For changes to GORM SQL/DDL, catalog and actual migration outcomes, read [this r
 
 For documentation-only or nonbehavioral changes, explain why a database run is unnecessary rather than manufacturing an integration result. The final **release candidate** still follows the repository's full live-CUBRID release gate, separate from ordinary PR path optimization. These expectations supplement, and do not weaken, the established review/CI rules.
 
+CI skips the Go tests, live tests included, when a pull request changes only the documentation files listed in [`scripts/ci_scope.py`](scripts/ci_scope.py). Any other path runs all of them, and so does every push to `main`. The **CI gate** job always reports the result.
+
 ## Running Tests
 
 ### Unit tests (no CUBRID server needed)
@@ -83,7 +85,7 @@ Live tests are in `integration/`, a separate Go module so that the `cubrid-go` d
 make test-integration
 ```
 
-CI runs them on every pull request and push to `main` against `cubrid/cubrid:11.4`. They cover a real query, `AutoMigrate` creating one table, create/read/update/delete, and transaction commit and rollback. That does not validate other GORM features or other CUBRID versions.
+CI runs them against `cubrid/cubrid:11.4` on every push to `main` and on every pull request to `main` that changes more than the documentation files listed in [`scripts/ci_scope.py`](scripts/ci_scope.py). That does not validate GORM features without a test there, or other CUBRID versions.
 
 ## Code Style
 

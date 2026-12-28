@@ -10,7 +10,36 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Change scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the merge commit and its first parent, the base
+          persist-credentials: false
+
+      - name: Test the classifier
+        run: python3 -m unittest scripts/test_ci_scope.py
+
+      - name: Classify the changed files
+        id: scope
+        run: |
+          set -euo pipefail
+          # Only a pull request may skip tests; every push runs all of them.
+          result=docs_only=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+            result="$(python3 scripts/ci_scope.py < "$RUNNER_TEMP/changed")"
+          fi
+          echo "$result" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
   test:
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     name: Unit Tests (Go ${{ matrix.go }})
     runs-on: ubuntu-latest
 
@@ -50,6 +79,8 @@ jobs:
           path: coverage.out
 
   integration:
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     name: Integration Tests (CUBRID 11.4)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -119,3 +150,23 @@ jobs:
           [ "$status" -eq 0 ] || { echo "::error::go test failed (exit $status)"; exit 1; }
           [ "$passed" -gt 0 ] || { echo "::error::no integration test ran"; exit 1; }
           [ "$skipped" -eq 0 ] || { echo "::error::a live test was skipped"; exit 1; }
+
+  # One result that always reports, so it can be a required status check.
+  gate:
+    name: CI gate
+    if: always()
+    needs: [scope, test, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job that had to run
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
+          TESTS: ${{ needs.test.result }} ${{ needs.integration.result }}
+        run: |
+          echo "scope=$SCOPE docs_only=$DOCS_ONLY tests=$TESTS" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$SCOPE $DOCS_ONLY $TESTS" in
+            "success true skipped skipped" | "success false success success") ;;
+            *) echo "::error::a required job failed, was canceled or did not run"; exit 1 ;;
+          esac
