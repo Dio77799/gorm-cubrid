@@ -195,6 +195,28 @@ gh pr edit <release-pr> --remove-label "autorelease: pending" --add-label "autor
 
 Both labels are defined in [`.github/labels.yml`](../.github/labels.yml).
 
+## Workflow and environment names
+
+CUBRID Lab repositories share these names. The rows marked "not present" are
+reserved; this repository publishes by tag only and needs no publisher.
+
+| File | Purpose | Here |
+| --- | --- | --- |
+| `ci.yml` | tests | yes |
+| `release-please.yml` | prepares the Release PR | yes |
+| `publish.yml` | automated publication | not present |
+| `docs.yml` | deploys a documentation site | not present |
+
+If a `publish.yml` is ever added, its production job is `publish-production`
+with the environment `production`. A job that publishes to a test index is
+`publish-test` with the environment `test`, and exists only if there is such an
+index. It keeps every approval and check of [Releasing a version](#releasing-a-version).
+
+To rename a publisher that is already in use, change the job IDs, scripts,
+tests and documentation that refer to it in the same pull request. Before it
+runs, check the protection rules of the new environment and, for a registry with
+trusted publishing, the workflow and environment names registered there.
+
 ## Repository settings
 
 **Required merge settings** (Settings → General → Pull Requests). These are
