@@ -52,6 +52,8 @@ func TestQueryClausesSelectTheRightRows(t *testing.T) {
 		want string
 	}{
 		"struct":               {q().Where(&queryRow{Kind: "a"}), "[1 2]"},
+		"map":                  {q().Where(map[string]interface{}{"kind": "a", "n": 20}), "[2]"},
+		"BETWEEN":              {q().Where("n BETWEEN ? AND ?", 20, 30), "[2 3]"},
 		"IN":                   {q().Where("id IN ?", []int{2, 4}), "[2 4]"},
 		"empty IN":             {q().Where("id IN ?", []int{}), "[]"},
 		"OR":                   {q().Where("id = ?", 1).Or("n = ?", 40), "[1 4]"},
@@ -61,7 +63,10 @@ func TestQueryClausesSelectTheRightRows(t *testing.T) {
 		"offset without limit": {q().Offset(3), "[4 5]"},
 		"limit zero":           {q().Limit(0), "[]"},
 		"subquery":             {q().Where("n > (?)", q().Select("AVG(n)")), "[3 4]"},
-		"FOR UPDATE":           {q().Where("id = ?", 3).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}), "[3]"},
+		"EXISTS": {q().Where("EXISTS (?)", db.Table(table+" AS o").Select("1").
+			Where("o.kind = "+table+".kind AND o.n > "+table+".n")), "[1 3]"},
+		"subquery in FROM": {db.Table("(?) AS big", q().Where("n > ?", 20)), "[3 4]"},
+		"FOR UPDATE":       {q().Where("id = ?", 3).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}), "[3]"},
 	} {
 		var ids []int
 		if err := tc.tx.Order("id").Pluck("id", &ids).Error; err != nil {
@@ -78,6 +83,60 @@ func TestQueryClausesSelectTheRightRows(t *testing.T) {
 	err := q().Select("kind, COUNT(*) AS total").Group("kind").Having("COUNT(*) > ?", 2).Scan(&groups).Error
 	if got := fmt.Sprint(groups); err != nil || got != "[{b 3}]" {
 		t.Errorf("GROUP BY: %s, error %v, want [{b 3}]", got, err)
+	}
+}
+
+// A NULL does not match any LIKE pattern, not even "%", and is no error. An
+// empty string matches "%".
+func TestLikeSkipsNull(t *testing.T) {
+	db := open(t)
+	table := oldTable(t, db)
+	for pattern, want := range map[string]string{"01%": "[3]", "%": "[2 3]"} {
+		var ids []int
+		err := db.Table(table).Where("name LIKE ?", pattern).Order("id").Pluck("id", &ids).Error
+		if got := fmt.Sprint(ids); err != nil || got != want {
+			t.Errorf("LIKE %q: rows %s, error %v, want %s", pattern, got, err, want)
+		}
+	}
+}
+
+// Five rows in batches of two are three calls, and no row comes twice.
+func TestFindInBatchesReadsEveryRowOnce(t *testing.T) {
+	db := open(t)
+	table := queryTable(t, db)
+	var calls [][]int
+	var batch []queryRow
+	tx := db.Table(table).FindInBatches(&batch, 2, func(*gorm.DB, int) error {
+		var ids []int
+		for _, row := range batch {
+			ids = append(ids, row.ID)
+		}
+		calls = append(calls, ids)
+		return nil
+	})
+	if got := fmt.Sprint(calls); tx.Error != nil || tx.RowsAffected != 5 || got != "[[1 2] [3 4] [5]]" {
+		t.Errorf("batches %s, %d rows, error %v, want [[1 2] [3 4] [5]] and 5", got, tx.RowsAffected, tx.Error)
+	}
+}
+
+// GORM has no builder for WITH and UNION; Raw sends them as written.
+func TestRawWithAndUnion(t *testing.T) {
+	db := open(t)
+	table := queryTable(t, db)
+	for name, tc := range map[string]struct {
+		tx   *gorm.DB
+		want string
+	}{
+		"WITH": {db.Raw("WITH big AS (SELECT id, kind FROM "+table+" WHERE n > ?) "+
+			"SELECT id FROM big WHERE kind = ? ORDER BY id", 10, "b"), "[3 4]"},
+		"UNION": {db.Raw("SELECT id FROM "+table+" WHERE kind = ? UNION "+
+			"SELECT id FROM "+table+" WHERE n = ? ORDER BY 1", "a", 40), "[1 2 4]"},
+	} {
+		var ids []int
+		err := tc.tx.Scan(&ids).Error
+		if got := fmt.Sprint(ids); err != nil || got != tc.want {
+			t.Errorf("%s: rows %s, error %v, want %s", name, got, err, tc.want)
+		}
 	}
 }
 

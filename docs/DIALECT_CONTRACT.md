@@ -37,30 +37,30 @@ Three of them depend on GORM internals: the callback names `gorm:create` and `go
 
 | GORM call | SQL and result on CUBRID | Evidence |
 |:----------|:-------------------------|:---------|
-| `Where` with struct, map, `IN`, `Or`, `Not`, `LIKE`, `BETWEEN` | values are bound with `?` | live: `TestQueryClausesSelectTheRightRows` (#108); map, `LIKE` and `BETWEEN` observed |
+| `Where` with struct, map, `IN`, `Or`, `Not`, `LIKE`, `BETWEEN` | values are bound with `?` | live: `TestQueryClausesSelectTheRightRows` (#108), `TestLikeSkipsNull` |
 | `IN` with an empty slice | `IN (NULL)`, no rows | live: same test |
-| `Joins("Relation")`, `InnerJoins`, `Joins("LEFT JOIN ...", args)` | rows and nested fields are filled | observed |
+| `Joins("Relation")`, `InnerJoins`, `Joins("LEFT JOIN ...", args)` | rows and nested fields are filled | live: `TestAssociationsOfSeveralOwners`, `TestAssociationsRoundTrip` |
 | `Group`, `Having`, `Distinct`, `Count` | as in GORM | live for `Group` and `Having`: same test; the rest observed |
 | `Limit`, `Offset` | `LIMIT n OFFSET m`; `Limit(0)` returns no rows | live: same test; offline: `TestLimitOffsetSQL` |
 | `Offset` without `Limit` | `LIMIT 9223372036854775807-m OFFSET m`, because a bare `OFFSET` is a syntax error | live: same test; offline: `TestLimitOffsetSQL` |
 | `Clauses(clause.Locking{Strength: "UPDATE"})`, also with `OF table` | `FOR UPDATE`, `FOR UPDATE OF t` | offline: `TestLockingClause` |
 | `FOR SHARE`, `NOWAIT`, `SKIP LOCKED` | an error; nothing is sent | live: `TestUnsupportedLockReturnsNoRows` (#108); offline: `TestLockingClause` |
 | Such a lock inside a subquery | stays in the SQL, so the server refuses the outer query | offline: `TestRejectedSubqueryLockIsNotDropped` |
-| Subquery in `FROM` or `WHERE`, `EXISTS` | works | observed |
-| `Rows`, `ScanRows`, `FindInBatches`, `FirstOrCreate` | works | observed |
-| `Raw` with `WITH` or `UNION` | sent as written | observed |
+| Subquery in `FROM` or `WHERE`, `EXISTS` | works | live: `TestQueryClausesSelectTheRightRows` |
+| `Rows`, `ScanRows`, `FindInBatches`, `FirstOrCreate` | works | live for `FindInBatches`: `TestFindInBatchesReadsEveryRowOnce`; the rest observed |
+| `Raw` with `WITH` or `UNION` | sent as written | live: `TestRawWithAndUnion` |
 | Names | quoted with backticks, so a reserved word such as `on` can be a column name; `owner.table` is quoted in two parts | offline: `TestQuoteTo`; the reserved word observed |
 
 GORM has no builder for common table expressions, window functions or set operations. `Raw` is the supported way to use them.
 
-First test cases for the rows that are only observed:
+The first test cases for this section, and the live tests that check them:
 
-| Case | Expected |
-|:-----|:---------|
-| `Where("name LIKE ?", "a%")` with a row that is `NULL` | the matching rows only, no error |
-| `Joins("Dept")` for a row without a department | the row is returned and the relation is `nil` |
-| `FindInBatches` with a batch size of 2 on 5 rows | three calls with 2, 2 and 1 rows, no row twice |
-| `Raw` with `WITH` and a bound value | the rows of the inner query that match the value |
+| Case | Expected | Test |
+|:-----|:---------|:-----|
+| `Where("name LIKE ?", "a%")` with a row that is `NULL` | the matching rows only, no error | `TestLikeSkipsNull` |
+| `Joins("Dept")` for a row without a department | the row is returned and the relation is `nil` | `TestAssociationsOfSeveralOwners` |
+| `FindInBatches` with a batch size of 2 on 5 rows | three calls with 2, 2 and 1 rows, no row twice | `TestFindInBatchesReadsEveryRowOnce` |
+| `Raw` with `WITH` and a bound value | the rows of the inner query that match the value | `TestRawWithAndUnion` |
 
 ## 3. Writes and transactions
 
@@ -99,7 +99,7 @@ First test cases for the rows that are only observed:
 |:-----|:-------|:---------|
 | `db.Transaction` returns `nil` or an error | committed or rolled back | live: `TestTransactionCommitAndRollback` |
 | Nested `db.Transaction` | `SAVEPOINT` and `ROLLBACK TO SAVEPOINT`; the outer work stays | live: `TestNestedTransactionRollsBackToSavepoint` |
-| A statement fails inside a transaction and the application continues | the earlier work can still be committed | observed |
+| A statement fails inside a transaction and the application continues | the earlier work can still be committed | live: `TestErrorInTheMiddleOfATransaction` |
 | The context is canceled inside a transaction | `context.Canceled`; nothing is committed | observed |
 | Isolation level or `ReadOnly` in `sql.TxOptions` | decided by the driver. cubrid-go v0.3.0 refuses every level but the default | observed |
 | `COMMIT` fails or its reply is lost | the driver's error, never success. The application must check the data before it repeats the transaction | driver tests; missing here |
@@ -132,17 +132,17 @@ A lookup that fails is logged, and `Has*` returns `false` because its signature 
 |:----------|:----|:-----|:---------------------|
 | `AutoMigrate`: new table | `CREATE TABLE`, then `CREATE INDEX` | none | live: `TestAutoMigrateCreatesColumns` |
 | `AutoMigrate`: unchanged model | no DDL (exceptions in section 7) | none | live: `TestAutoMigrateTwiceSendsNoDDL` |
-| `AutoMigrate`, `AddColumn`, `CreateIndex`: something new | `ADD`, `CREATE INDEX`, `ADD CONSTRAINT` | none | a unique index or key on repeated values is refused with -670. An object that exists is refused with -245 or -272. Live: `TestMigratorOperationsChangeTheCatalog`, `TestRefusedChangeKeepsColumnAndRows` (both #108) |
+| `AutoMigrate`, `AddColumn`, `CreateIndex`: something new | `ADD`, `CREATE INDEX`, `ADD CONSTRAINT` | none | a unique index or key on repeated values is refused with -670. An object that exists is refused with -245 or -272. Live: `TestMigratorOperationsChangeTheCatalog`, `TestRefusedChangeKeepsColumnAndRows` (both #108), `TestConstraintsAreAddedAndDropped` |
 | `AutoMigrate`, `AlterColumn`: longer `VARCHAR`, new default | `MODIFY COLUMN` | none seen | live for the length: `TestMigratorOperationsChangeTheCatalog` (#108) |
 | `AutoMigrate`, `AlterColumn`: shorter `VARCHAR` than a stored value | `MODIFY COLUMN` | none seen | refused with -1058, column and rows unchanged. Live: `TestRefusedChangeKeepsColumnAndRows` (#108) |
 | `AlterColumn`: `NOT NULL` | `MODIFY COLUMN` | none seen | refused with -1063 while a row is `NULL`. Live: same test |
 | `AutoMigrate`: only `not null` was added to the model | nothing | the column still accepts `NULL` | GORM's design. Call `AlterColumn` |
 | A column is removed from the model | nothing | none | the column stays, by GORM's design |
-| `DropColumn`, `DropTable`, `DropConstraint`, `DropIndex` | `DROP ...` | **destroys data or a guarantee**. Only on an explicit call | live for column and index: `TestMigratorOperationsChangeTheCatalog` (#108) |
+| `DropColumn`, `DropTable`, `DropConstraint`, `DropIndex` | `DROP ...` | **destroys data or a guarantee**. Only on an explicit call | live for column and index: `TestMigratorOperationsChangeTheCatalog` (#108); for foreign key and unique constraint: `TestConstraintsAreAddedAndDropped` |
 | `DropTable(&Parent{}, &Child{})` | GORM drops the last argument first | as above | in the wrong order the foreign key refuses the parent with -923. There is no transaction, so tables dropped before that stay dropped |
 | `RenameTable`, `RenameColumn` | `RENAME TABLE`, `ALTER TABLE ... RENAME COLUMN` | none for data; existing queries break | live: `TestMigratorOperationsChangeTheCatalog` (#108) |
 | `RenameIndex` | none | none | always a syntax error: no form of an index rename that was tried on 11.4.7 is accepted. Create the new index and drop the old one |
-| `CreateView`, `DropView` | `CREATE [OR REPLACE] VIEW`, `DROP VIEW` | none | observed |
+| `CreateView`, `DropView` | `CREATE [OR REPLACE] VIEW`, `DROP VIEW` | none | live: `TestViewsAreCreatedReplacedAndDropped` |
 | `check` tag | accepted by the server, but **not stored and not enforced** | a false guarantee | no error, see section 7 |
 
 ### Transactions and partial failure
@@ -225,13 +225,13 @@ A test counts as evidence for a version only if it ran SQL on that version and a
 | CRUD | generated ID, `RowsAffected`, read back, not found | live | blocks |
 | Batch insert | every ID in the slice equals the ID in the table; one bad row stores none | live in #108 | blocks |
 | Update and delete | only the rows that match, with and without `Limit` | live in #107 | blocks |
-| Query clauses | the rows of section 2 with fixed data | partly live in #108 | blocks for wrong rows, warns for a clear error |
-| Associations | belongs to, has many, many to many, with `Preload` and `Joins` | saving is live; loading in #104 | blocks |
+| Query clauses | the rows of section 2 with fixed data | live, except the rows of section 2 that name no live test | blocks for wrong rows, warns for a clear error |
+| Associations | belongs to, has many, many to many, with `Preload` and `Joins` | live | blocks |
 | Unsupported clauses | an error, and the table is unchanged | locks live in #108, upsert live, the rest offline | blocks |
-| Types | each documented column type, `NULL`, smallest and largest value | partly in #104 | blocks for wrong values |
-| Transactions | rollback, commit, nested rollback, error in the middle | live, except the last | blocks |
+| Types | each documented column type, `NULL`, smallest and largest value | live, except `BLOB` and `CLOB` ([cubrid-go #115](https://github.com/cubrid-lab/cubrid-go/issues/115)) and `bool` and unsigned integers without a `type` tag ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) | blocks for wrong values |
+| Transactions | rollback, commit, nested rollback, error in the middle | live | blocks |
 | `COMMIT` reply lost, connection lost | an error, never success, no second send | covered in the driver | blocks in the driver |
-| Migration operations | each row of section 4: the catalog before and after, and the rows still there | mostly live in #108; constraints and views missing | blocks |
+| Migration operations | each row of section 4: the catalog before and after, and the rows still there | live, except the rows of section 4 that name no live test | blocks |
 | Failed migration | outside a transaction the earlier steps stay; inside, nothing stays | live in #108 | blocks |
 | Second `AutoMigrate` | no DDL | live for one model | blocks |
 | Concurrent use | several goroutines on one `*gorm.DB`, each with its own transaction | missing | warns |

@@ -141,3 +141,45 @@ func TestTransactionCommitAndRollback(t *testing.T) {
 		t.Fatalf("committed rows = %v, want [kept]", names)
 	}
 }
+
+// A failed statement undoes only itself. The application decides what happens to
+// the other rows of the transaction: a commit keeps them, a rollback does not.
+func TestErrorInTheMiddleOfATransaction(t *testing.T) {
+	for name, want := range map[string]string{"commit": "[before after]", "rollback": "[]"} {
+		t.Run(name, func(t *testing.T) {
+			db := openTranslating(t)
+			table := newTable(t, db)
+			var failed error
+			err := db.Transaction(func(tx *gorm.DB) error {
+				first := liveUser{Name: "before"}
+				if err := tx.Table(table).Create(&first).Error; err != nil {
+					return err
+				}
+				// The second row of this statement repeats a primary key.
+				failed = tx.Table(table).Create(&[]liveUser{
+					{ID: first.ID + 1000, Name: "new"}, {ID: first.ID, Name: "repeated"},
+				}).Error
+				if name == "rollback" {
+					return failed
+				}
+				return tx.Table(table).Create(&liveUser{Name: "after"}).Error
+			})
+			if !errors.Is(failed, gorm.ErrDuplicatedKey) {
+				t.Fatalf("repeated primary key: error %v, want gorm.ErrDuplicatedKey", failed)
+			}
+			if name == "commit" && err != nil {
+				t.Fatalf("commit: %v", err)
+			}
+			if name == "rollback" && !errors.Is(err, failed) {
+				t.Fatalf("Transaction = %v, want the error of the statement", err)
+			}
+			var names []string
+			if err := open(t).Table(table).Order("id").Pluck("name", &names).Error; err != nil {
+				t.Fatal(err)
+			}
+			if got := fmt.Sprint(names); got != want {
+				t.Fatalf("stored rows = %s, want %s", got, want)
+			}
+		})
+	}
+}

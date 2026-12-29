@@ -224,3 +224,156 @@ func TestSchemaChangesRollBack(t *testing.T) {
 		}
 	}
 }
+
+// A foreign key and a unique constraint are added to and dropped from a table
+// with rows. Only the named constraint changes, and it works while it is there.
+func TestConstraintsAreAddedAndDropped(t *testing.T) {
+	type Team struct{ ID int }
+	type Member struct {
+		ID     int
+		TeamID *int
+		Team   *Team
+		Code   *string `gorm:"size:10;unique"`
+		Note   string  `gorm:"size:10;unique"`
+	}
+	db := openTranslating(t)
+	db.Config.NamingStrategy = namingWithSuffix(fmt.Sprint(time.Now().UnixNano()))
+	teams, members := db.NamingStrategy.TableName("Team"), db.NamingStrategy.TableName("Member")
+	createTables(t, db, []string{teams, members},
+		"CREATE TABLE `"+teams+"` (id BIGINT PRIMARY KEY)",
+		"CREATE TABLE `"+members+"` (id BIGINT PRIMARY KEY, team_id BIGINT, code VARCHAR(10), note VARCHAR(10))")
+	for _, sql := range []string{
+		"INSERT INTO `" + teams + "` VALUES (1)",
+		"INSERT INTO `" + members + "` VALUES (1, 1, '0123456789', 'same'), (2, NULL, NULL, 'same'), (3, 1, '', 'x')",
+	} {
+		if err := db.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	const columns = "id BIGINT(19) not null, team_id BIGINT(19), code STRING(10), note STRING(10) | "
+	foreign, unique := "fk_"+members+"_team", "uni_"+members+"_code"
+	none, one := 99, 1
+	undo := errors.New("undo, so that the next step sees the same rows")
+	for _, step := range []struct {
+		name string
+		run  func(gorm.Migrator) error
+		want string
+		// Whether the server now refuses an unknown team and a repeated code.
+		foreign, unique bool
+	}{
+		{"CreateConstraint, foreign key", func(m gorm.Migrator) error { return m.CreateConstraint(&Member{}, "Team") },
+			columns + foreign, true, false},
+		{"CreateConstraint, unique", func(m gorm.Migrator) error { return m.CreateConstraint(&Member{}, "Code") },
+			columns + foreign + ", " + unique + " unique", true, true},
+		{"DropConstraint, foreign key", func(m gorm.Migrator) error { return m.DropConstraint(&Member{}, "Team") },
+			columns + unique + " unique", false, true},
+		{"DropConstraint, unique", func(m gorm.Migrator) error { return m.DropConstraint(&Member{}, unique) },
+			columns, false, false},
+	} {
+		if err := step.run(db.Migrator()); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if got := catalog(t, db, members); got != step.want {
+			t.Fatalf("%s: catalog\n %s\nwant\n %s", step.name, got, step.want)
+		}
+		if got := db.Migrator().HasConstraint(&Member{}, foreign); got != step.foreign {
+			t.Errorf("%s: HasConstraint(%s) = %v", step.name, foreign, got)
+		}
+		if got := db.Migrator().HasConstraint(&Member{}, unique); got != step.unique {
+			t.Errorf("%s: HasConstraint(%s) = %v", step.name, unique, got)
+		}
+		insert := func(member Member) error {
+			return db.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Omit("Team").Create(&member).Error; err != nil {
+					return err
+				}
+				return undo
+			})
+		}
+		code := "0123456789"
+		wantForeign, wantUnique := undo, undo
+		if step.foreign {
+			wantForeign = gorm.ErrForeignKeyViolated
+		}
+		if step.unique {
+			wantUnique = gorm.ErrDuplicatedKey
+		}
+		if err := insert(Member{ID: 4, TeamID: &none}); !errors.Is(err, wantForeign) {
+			t.Errorf("%s: insert for an unknown team: %v, want %v", step.name, err, wantForeign)
+		}
+		if err := insert(Member{ID: 4, TeamID: &one, Code: &code}); !errors.Is(err, wantUnique) {
+			t.Errorf("%s: insert of a repeated code: %v, want %v", step.name, err, wantUnique)
+		}
+	}
+
+	// The stored notes repeat, so this constraint cannot be added.
+	if err := db.Migrator().CreateConstraint(&Member{}, "Note"); !errors.Is(err, gorm.ErrDuplicatedKey) {
+		t.Errorf("unique constraint on repeated values: %v, want gorm.ErrDuplicatedKey", err)
+	}
+	if got := catalog(t, db, members); got != columns {
+		t.Errorf("after the refused constraint: catalog %s, want %s", got, columns)
+	}
+	if got := values(t, db, members, "code"); got != "'0123456789',NULL,''" {
+		t.Errorf("rows after all steps: %s", got)
+	}
+}
+
+// A view shows the rows of its query, is not a table for the migrator, is only
+// replaced on request, and leaves its table alone when it is dropped.
+func TestViewsAreCreatedReplacedAndDropped(t *testing.T) {
+	db := open(t)
+	table := queryTable(t, db)
+	view := table + "_view"
+	t.Cleanup(func() {
+		if err := db.Exec("DROP VIEW IF EXISTS `" + view + "`").Error; err != nil {
+			t.Errorf("drop %s: %v", view, err)
+		}
+	})
+	check := func(step, want string) {
+		t.Helper()
+		var class []string
+		if err := db.Raw("SELECT class_type FROM db_class WHERE class_name = ?", view).Scan(&class).Error; err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprint(class) != "[VCLASS]" {
+			t.Fatalf("%s: the catalog has %v under the name of the view, want [VCLASS]", step, class)
+		}
+		var ids []int
+		if err := db.Raw("SELECT id FROM `" + view + "` ORDER BY id").Scan(&ids).Error; err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(ids); got != want {
+			t.Fatalf("%s: rows %s, want %s", step, got, want)
+		}
+	}
+	large := gorm.ViewOption{Query: db.Table(table).Where("n > ?", 20)}
+	kindA := gorm.ViewOption{Query: db.Table(table).Where("kind = ?", "a")}
+
+	if err := db.Migrator().CreateView(view, large); err != nil {
+		t.Fatalf("CreateView: %v", err)
+	}
+	check("CreateView", "[3 4]")
+	if db.Migrator().HasTable(view) {
+		t.Error("HasTable reports the view as a table")
+	}
+	if err := db.Migrator().CreateView(view, kindA); err == nil {
+		t.Error("CreateView of an existing view without Replace: no error")
+	}
+	check("refused CreateView", "[3 4]")
+	kindA.Replace = true
+	if err := db.Migrator().CreateView(view, kindA); err != nil {
+		t.Fatalf("CreateView with Replace: %v", err)
+	}
+	check("CreateView with Replace", "[1 2]")
+
+	if err := db.Migrator().DropView(view); err != nil {
+		t.Fatalf("DropView: %v", err)
+	}
+	var left int64
+	if err := db.Raw("SELECT count(*) FROM db_class WHERE class_name = ?", view).Scan(&left).Error; err != nil || left != 0 {
+		t.Errorf("after DropView: %d entries in the catalog, error %v, want 0", left, err)
+	}
+	if got := values(t, db, table, "n"); got != "'10','20','30','40',NULL" {
+		t.Errorf("rows of the table after DropView: %s", got)
+	}
+}
