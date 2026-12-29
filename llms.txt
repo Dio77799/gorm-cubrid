@@ -15,6 +15,7 @@ Key facts:
 - `uint16` and `uint32` map to signed types of the same width: use `type:integer` (not `type:int`) and `type:bigint`
 - `[]byte` (`BLOB`) and strings of size 65536 or more (`CLOB`) read back a LOB locator, not the content: use `type:bit varying(n)` and `type:varchar(n)`
 - JSON: CUBRID has a native `JSON` type, use a `string` field with `gorm:"type:json"`
+- Nested `db.Transaction` uses a savepoint: when it fails, only its work is undone, also when its context has ended. If a rollback to a savepoint fails, also an explicit `tx.RollbackTo(name)` that the server refuses, the dialect rolls back the whole transaction, and a later commit of a `database/sql` transaction returns an error that wraps `sql.ErrTxDone` (a custom connection pool must refuse it itself)
 - DDL is transactional on CUBRID: rolling back `db.Transaction` undoes `CREATE TABLE`, an added column, `DROP INDEX` and `DROP TABLE`; other DDL has no rollback test
 - `AUTO_INCREMENT` is native. Schema introspection reads `db_class`, `db_attribute`, `db_index` and `SHOW COLUMNS`; CUBRID has no `INFORMATION_SCHEMA`
 
