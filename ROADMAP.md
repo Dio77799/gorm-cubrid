@@ -1,19 +1,20 @@
 # Roadmap
 
-> **Last updated**: 2026-03-20
+> **Last updated**: 2026-12-29
 >
-> This roadmap reflects current priorities.
+> This repository gets maintenance only (maintainer decision, 2026-12-29).
 
 ## Links
 
 - 📋 [GitHub Milestones](https://github.com/cubrid-lab/gorm-cubrid/milestones)
 
-## Next Release — v1.0.0 — Stable Release
+## Direction
 
-- Full AutoMigrate support with CUBRID DDL
-- Association handling (has-one, has-many, many-to-many)
-- Comprehensive documentation and examples
-- Production-ready error handling
+- Bug fixes and compatibility updates continue here, as 0.x releases.
+- New GORM features are developed in [`cubrid-go/dialector`](https://github.com/cubrid-lab/cubrid-go/tree/main/dialector).
+- The earlier plan for a 1.0.0 with new features no longer applies.
+
+See [Two dialects](docs/DIALECT_CONTRACT.md#5-two-dialects) for the differences and for changing the import.
 
 ## Compatibility
 

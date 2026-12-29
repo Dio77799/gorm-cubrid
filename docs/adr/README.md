@@ -8,11 +8,9 @@ ADRs preserve **why** a consequential technical or release decision was made, th
 | --- | --- | --- |
 | [0001](0001-release-governance.md) | Release, SemVer and compatibility governance | Proposed (pending review of release policy) |
 | [0002](0002-database-correctness-evidence.md) | CUBRID correctness and failure-evidence requirements | Proposed |
-| [0003 — draft PR #45](https://github.com/cubrid-lab/gorm-cubrid/pull/45) | Native CUBRID architecture boundaries | Proposed in separate Draft PR; not yet accepted |
+| [0003](0003-native-architecture-boundaries.md) | Native CUBRID architecture boundaries | Proposed; the GORM ownership part is rejected (2026-12-29, [#109](https://github.com/cubrid-lab/gorm-cubrid/pull/109)) |
 | [0004](0004-test-first-development.md) | TDD: design contract, Red–Green–Refactor and live-CUBRID verification | Proposed |
 | [0005](0005-development-setup.md) | Reproducible language-native developer setup and verification | Proposed |
-
-The CUBRID-native architecture ADR 0003 is already **Proposed** in [architecture Draft PR #45](https://github.com/cubrid-lab/gorm-cubrid/pull/45); it must not be accepted until the release-policy PR is reviewed and merged. When the architecture ADR is accepted and merged, replace the index's draft-PR link with the local ADR file link. A draft is not an approved decision.
 
 ## ADR lifecycle
 
@@ -20,6 +18,7 @@ The CUBRID-native architecture ADR 0003 is already **Proposed** in [architecture
 - **Accepted:** a maintainer explicitly approves the decision in a reviewed PR, with required final-head checks. Record the acceptance PR/date by editing status and the decision record, not by guessing the reviewer.
 - **Superseded:** a new numbered ADR accepts a different decision and links back to this one. Keep historic records; do not silently rewrite the reasoning to match a later implementation.
 - **Rejected:** retained for traceability when the chosen alternative is not adopted.
+- **Rejected in part:** a maintainer does not adopt some of the record's decisions. The status line names those parts; it says nothing about accepting the rest.
 
 Start from the [ADR template](TEMPLATE.md). Create a monotonically numbered `NNNN-plain-language-topic.md` file for a **material choice** (release contract, compatibility boundary, storage/transaction model, migration policy). Do not write one for every trivial code refactor or test case. Required headings: **Status, Context, Decision, Alternatives considered, Consequences and trade-offs, Verification / acceptance criteria, References**. Explain observable impact rather than using opaque tracking identifiers as the title. Link specific source code, tests, ADRs or issues.
 

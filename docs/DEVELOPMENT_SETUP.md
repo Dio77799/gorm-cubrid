@@ -25,7 +25,7 @@ Live tests are in `integration/` (a separate Go module) and run in CI against `c
 ## ORM setup and compatibility boundaries
 
 - The Go driver owns `database/sql` transport; GORM's `Dialector`, clause generation and `Migrator` live here.
-- The `cubrid-go/dialector` overlap requires a staged user compatibility plan, not an immediate removal.
+- New GORM work happens in `cubrid-go/dialector`; this module gets bug fixes and compatibility updates ([Two dialects](DIALECT_CONTRACT.md#5-two-dialects)).
 - Test a fresh external consumer with the **published** or actually importable module paths and an explicitly selected driver version before declaring 1.0.
 
 ## Setup exit criteria

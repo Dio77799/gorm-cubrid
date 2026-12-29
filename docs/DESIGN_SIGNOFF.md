@@ -49,7 +49,7 @@ For each feature or bug: first run a targeted test that fails for the intended r
 
 **Role:** Go GORM Dialector, CUBRID clauses and schema migrator.
 
-GORM models/clauses/catalog belong here, CAS transport and physical transaction state belong to `cubrid-go`; duplicate existing in-driver Dialector must not be removed without consumer migration plan.
+GORM models, clauses and catalog queries belong here; CAS transport and the physical transaction belong to `cubrid-go`. New GORM work happens in the driver repository's dialector; this repository gets maintenance only (maintainer decision, 2026-12-29). See the [dialect contract](DIALECT_CONTRACT.md#5-two-dialects).
 
 ## Decisions still blocking full sign-off
 

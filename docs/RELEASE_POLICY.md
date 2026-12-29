@@ -90,6 +90,6 @@ Design PRs may be developed as drafts in parallel, but **must not be treated as 
 - Breaking GORM model/schema changes, silent handling of unsupported clauses, and destructive `AutoMigrate` behavior count as compatibility risks requiring clear migration guidance regardless of Go function signatures.
 - Go SIV applies separately to this module. v2+ requires a `/v2` module and import path. A major increase in the core driver alone does not automatically force a GORM adapter major.
 - Preflight: Go build, vet, race/unit tests; real CUBRID GORM CRUD/associations/transactions, CUBRID catalog migration tests, consumer imports, and tested driver/GORM version matrix. The currently tracked absence of genuine integration scenarios blocks a production-ready 1.0 claim.
-- Keep the old `cubrid-go/dialector` users functioning through a documented compatibility migration rather than breaking them during version policy adoption.
+- This module gets maintenance only. Keep its users working, and document how to change to `cubrid-go/dialector` ([Two dialects](DIALECT_CONTRACT.md#5-two-dialects)).
 
 Related: [GORM policy #40](https://github.com/cubrid-lab/gorm-cubrid/issues/40), [integration evidence #43](https://github.com/cubrid-lab/gorm-cubrid/issues/43), [native GORM design #44](https://github.com/cubrid-lab/gorm-cubrid/issues/44).
