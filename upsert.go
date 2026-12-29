@@ -199,6 +199,8 @@ func createRow(db *gorm.DB, create func(*gorm.DB), conflict clause.Clause) {
 		_, generated = key.ValueOf(stmt.Context, row)
 	}
 
+	// GORM leaves the count of the row before when this one fails.
+	db.RowsAffected = 0
 	create(db)
 
 	const duplicate = 2

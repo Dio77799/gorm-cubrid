@@ -271,8 +271,9 @@ use `Rows()` to receive the error.
 
 Upserts of structs are sent one row per statement, so a batch or an association
 save costs one round trip per row. With `SkipDefaultTransaction`, a failing row
-leaves the earlier ones written. A row that turns out to be a duplicate keeps a
-zero primary key.
+leaves the earlier ones written. After an error, `RowsAffected` does not count the
+row that failed, but it does count the earlier ones, also when the transaction has
+undone them. A row that turns out to be a duplicate keeps a zero primary key.
 
 ## Notes
 

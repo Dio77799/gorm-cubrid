@@ -76,6 +76,32 @@ func TestUpsert(t *testing.T) {
 	check("Save", "a=saved;b=all;c=sea;")
 }
 
+type upsertRequired struct {
+	ID   int     `gorm:"primaryKey;autoIncrement"`
+	Name *string `gorm:"size:32;not null"`
+}
+
+// The second of three rows fails. RowsAffected counts the row before it only,
+// and GORM's default transaction undoes that row.
+func TestUpsertRowsAffectedAfterFailure(t *testing.T) {
+	db := open(t)
+	table := fmt.Sprintf("gorm_upsert_required_%d", time.Now().UnixNano())
+	if err := db.Table(table).AutoMigrate(&upsertRequired{}); err != nil {
+		t.Fatalf("AutoMigrate: %v", err)
+	}
+	t.Cleanup(func() { db.Exec("DROP TABLE `" + table + "`") })
+	name := "a"
+	tx := db.Table(table).Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&[]upsertRequired{{Name: &name}, {Name: nil}, {Name: &name}})
+	if tx.Error == nil || tx.RowsAffected != 1 {
+		t.Errorf("error %v, RowsAffected %d; want an error and 1", tx.Error, tx.RowsAffected)
+	}
+	var count int64
+	if err := db.Table(table).Count(&count).Error; err != nil || count != 0 {
+		t.Errorf("%d rows, error %v; want none", count, err)
+	}
+}
+
 type vOwner struct {
 	ID   int    `gorm:"primaryKey;autoIncrement"`
 	Name string `gorm:"size:32"`

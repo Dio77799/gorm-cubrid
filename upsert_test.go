@@ -3,6 +3,7 @@ package cubrid
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 
@@ -108,5 +109,42 @@ type upsertPost struct {
 func TestCreateWithAssociations(t *testing.T) {
 	if err := upsertDB(t).Create(&upsertPost{Tags: []upsertTag{{Name: "a"}, {Name: "b"}}}).Error; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// failingUpsertPool inserts one row per statement until statement failAt.
+type failingUpsertPool struct {
+	upsertPool
+	sent, failAt int
+}
+
+func (p *failingUpsertPool) ExecContext(context.Context, string, ...interface{}) (sql.Result, error) {
+	if p.sent++; p.sent == p.failAt {
+		return nil, errors.New("refused by the server")
+	}
+	return insertedRow{}, nil
+}
+
+type insertedRow struct{}
+
+func (insertedRow) LastInsertId() (int64, error) { return 0, nil }
+func (insertedRow) RowsAffected() (int64, error) { return 1, nil }
+
+// A batch is sent one row per statement. RowsAffected leaves out the row that
+// failed, and the rows after it are not sent.
+func TestUpsertRowsAffectedAfterFailure(t *testing.T) {
+	for failAt, want := range map[int]int64{1: 0, 2: 1, 3: 2} {
+		pool := &failingUpsertPool{failAt: failAt}
+		db, err := gorm.Open(New(Config{Conn: pool, SkipPing: true}),
+			&gorm.Config{SkipDefaultTransaction: true, Logger: logger.Default.LogMode(logger.Silent)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx := db.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&[]upsertTag{{ID: 1, Name: "a"}, {ID: 2, Name: "b"}, {ID: 3, Name: "c"}})
+		if tx.Error == nil || tx.RowsAffected != want || pool.sent != failAt {
+			t.Errorf("statement %d fails: error %v, RowsAffected %d, want %d, %d statements sent",
+				failAt, tx.Error, tx.RowsAffected, want, pool.sent)
+		}
 	}
 }
