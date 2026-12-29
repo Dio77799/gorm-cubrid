@@ -148,9 +148,27 @@ Do not merge a Release PR that shows the same change twice or leaves the old
 
 ### 3. Preflight and merge
 
-Run the release preflight from [RELEASE_POLICY.md](RELEASE_POLICY.md) on the
-Release PR head, including the real CUBRID gate, then squash-merge it. Before
-tagging, confirm that the merge commit has the reviewed content:
+Run **Actions → Release preflight** with the full SHA of the Release PR head.
+It has read access only and never tags or publishes. For that exact commit it runs:
+
+- the build, `go vet` and the offline tests with the race detector on Go 1.21, 1.22 and 1.23
+- the live tests with the race detector on CUBRID 11.2 and 11.4. A run fails when no
+  live test passed, when one was skipped, or when the server is not the expected version
+- a program in an outside Go module that requires the commit without a `replace` line,
+  together with the newest released cubrid-go, and creates, writes and reads a table
+
+Only the **Preflight gate** job counts: a failed, skipped or canceled job is not a pass.
+Each live job keeps an artifact with the commit, the Go, GORM, cubrid-go and server
+versions, the image digest, and the counts and names of the tests. Copy the verified
+versions into the release note and name what was not checked. The same live tests run
+locally with `CUBRID_DSN=... scripts/live_tests.sh <version> <evidence file>`.
+
+The workflow also runs every Monday on the head of `main`. That run is an early
+warning, not evidence for a later release candidate.
+
+The rest of the preflight in [RELEASE_POLICY.md](RELEASE_POLICY.md) stays a manual
+review. Then squash-merge the Release PR. Before tagging, confirm that the merge
+commit has the reviewed content:
 `git diff <release-pr-head> <merge-commit>` must be empty.
 
 ### 4. Tag and create the GitHub Release

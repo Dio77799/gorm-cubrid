@@ -1,0 +1,127 @@
+name: Release preflight
+
+# Runs the release checks of docs/RELEASE_POLICY.md on one exact commit: started
+# by hand with a release candidate, and every week with the head of main. It has
+# read-only access: it does not tag, publish, comment or change a release.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA of the release candidate (the Release PR head)
+        required: true
+  schedule:
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-preflight-${{ inputs.commit || github.sha }}
+
+env:
+  CANDIDATE: ${{ inputs.commit || github.sha }}
+
+jobs:
+  offline:
+    name: Unit Tests (Go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.21", "1.22", "1.23"]
+    steps:
+      - name: Require a full commit SHA
+        run: '[[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-hex SHA"; exit 1; }'
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Confirm the checked-out commit
+        run: '[ "$(git rev-parse HEAD)" = "$CANDIDATE" ]'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+
+  live:
+    name: Live tests (CUBRID ${{ matrix.cubrid }})
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        cubrid: ["11.2", "11.4"]
+    services:
+      cubrid:
+        image: cubrid/cubrid:${{ matrix.cubrid }}
+        env:
+          CUBRID_DB: demodb
+        ports:
+          - 33000:33000
+        options: >-
+          --health-cmd "cubrid server status demodb"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CUBRID_DSN: "cubrid://dba:@localhost:33000/demodb"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Confirm the checked-out commit
+        run: '[ "$(git rev-parse HEAD)" = "$CANDIDATE" ]'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.23"
+          cache-dependency-path: integration/go.sum
+      - name: Wait for the CUBRID broker to answer SQL
+        working-directory: integration
+        run: |
+          for _ in $(seq 1 30); do
+            go run ./consumer && exit 0
+            sleep 4
+          done
+          echo "::error::CUBRID broker never answered a driver query"
+          exit 1
+      - name: Run the live tests
+        env:
+          CUBRID_VERSION: ${{ matrix.cubrid }}
+        run: scripts/live_tests.sh "$CUBRID_VERSION" evidence.md
+      - name: Use the commit from an outside module
+        run: scripts/consumer_test.sh "$CANDIDATE" evidence.md
+      - name: Record the evidence
+        if: ${{ !cancelled() }}
+        env:
+          SERVICE: ${{ job.services.cubrid.id }}
+        run: |
+          set -euo pipefail
+          touch evidence.md
+          image="$(docker inspect --format '{{.Image}}' "$SERVICE")"
+          printf '\n- Image: %s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "$image")" >> evidence.md
+          cat evidence.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence-cubrid-${{ matrix.cubrid }}
+          path: evidence.md
+          if-no-files-found: error
+
+  # The one result to look at. A failed, skipped or canceled job is not a pass.
+  gate:
+    name: Preflight gate
+    if: always()
+    needs: [offline, live]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ needs.offline.result }} ${{ needs.live.result }}
+        run: |
+          echo "$CANDIDATE: $RESULTS" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$RESULTS" = "success success" ]
