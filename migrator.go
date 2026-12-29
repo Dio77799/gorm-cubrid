@@ -225,6 +225,15 @@ func (m Migrator) DropIndex(value interface{}, name string) error {
 	})
 }
 
+// RenameIndex always returns an error. GORM would send ALTER TABLE ... RENAME
+// INDEX, which is a syntax error on CUBRID, and no other form of an index rename
+// that was tried on 11.4.7 is accepted. Creating the new index and dropping the old one can
+// take long on a large table, so that is left to the caller.
+func (m Migrator) RenameIndex(_ interface{}, oldName, newName string) error {
+	return fmt.Errorf("cubrid: cannot rename index %q to %q: CUBRID does not support it; "+
+		"create the new index and drop the old one", oldName, newName)
+}
+
 // AlterColumn changes an existing column's definition.
 // CUBRID uses "ALTER TABLE t MODIFY COLUMN col type" instead of the PostgreSQL-style
 // "ALTER TABLE t ALTER COLUMN col TYPE type" that the base migrator generates.

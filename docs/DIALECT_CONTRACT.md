@@ -28,10 +28,11 @@ The dialect holds no connection state. It uses only these public GORM extension 
 | `callbacks.Config` | which clauses an `UPDATE` or `DELETE` may contain |
 | `Callback().Create().Replace("gorm:create", ...)` | one statement for each row of an upsert |
 | `Callback().Delete().Before("gorm:delete_before_associations")` ([#107](https://github.com/cubrid-lab/gorm-cubrid/pull/107)) | refuses a delete with a limit or an offset that cannot be honored, before its associations are deleted |
+| `Callback().Update()` and `Callback().Delete()`, `Before` the hooks and before the associations | refuses `clause.Returning` before anything is written |
 | `gorm.SavePointerDialectorInterface`, `gorm.ErrorTranslator` | savepoints; `ErrDuplicatedKey`, `ErrForeignKeyViolated` |
 | `migrator.Migrator` | embedded; overridden where the catalog or the DDL differs |
 
-Three of them depend on GORM internals: the callback names `gorm:create` and `gorm:delete_before_associations`, and the clause names in `callbacks.Config`. A GORM upgrade must run the live suite before it is merged.
+Three of them depend on GORM internals: the callback names (`gorm:create`, `gorm:before_delete`, `gorm:delete_before_associations`, `gorm:before_update` and `gorm:save_before_associations`), and the clause names in `callbacks.Config`. A GORM upgrade must run the live suite before it is merged.
 
 ## 2. Query clauses
 
@@ -78,7 +79,7 @@ The first test cases for this section, and the live tests that check them:
 | `Update` or `Delete` without a condition | `gorm.ErrMissingWhereClause`; nothing is sent | observed |
 | `Update` or `Delete` with `Limit` | only that many rows change. `Order` with `Limit` on a `DELETE` is an error, because CUBRID has no `DELETE ... ORDER BY`. So are `Offset` on either, and `Limit` on a delete that also selects associations | [#107](https://github.com/cubrid-lab/gorm-cubrid/pull/107); on `c9eb7d2` the limit is dropped and every matching row changes |
 | Upsert | `ON DUPLICATE KEY UPDATE`, one statement for each row; unsupported forms are errors | live: `TestUpsert`; offline: `TestOnConflictUnsupportedForms` |
-| `clause.Returning` | CUBRID has no `RETURNING`. Target: an error. Today the clause is ignored and the destination stays empty | observed, see section 7 |
+| `clause.Returning` on `Update` and `Delete` | an error, because CUBRID has no `RETURNING`; nothing is sent. On `Create` the clause is still ignored, see section 7 | live: `TestReturningOnUpdateAndDeleteChangesNothing`; offline: `TestReturningOnUpdateAndDeleteIsRefused` |
 | `NULL` and an empty string | stay different | live: `TestMigratorOperationsChangeTheCatalog` (#108) |
 | Text that is too long for the column | server error -494, nothing stored | observed |
 | `time.Time` | stored in UTC, cut to milliseconds | observed; rule of the driver |
@@ -141,7 +142,7 @@ A lookup that fails is logged, and `Has*` returns `false` because its signature 
 | `DropColumn`, `DropTable`, `DropConstraint`, `DropIndex` | `DROP ...` | **destroys data or a guarantee**. Only on an explicit call | live for column and index: `TestMigratorOperationsChangeTheCatalog` (#108); for foreign key and unique constraint: `TestConstraintsAreAddedAndDropped` |
 | `DropTable(&Parent{}, &Child{})` | GORM drops the last argument first | as above | in the wrong order the foreign key refuses the parent with -923. There is no transaction, so tables dropped before that stay dropped |
 | `RenameTable`, `RenameColumn` | `RENAME TABLE`, `ALTER TABLE ... RENAME COLUMN` | none for data; existing queries break | live: `TestMigratorOperationsChangeTheCatalog` (#108) |
-| `RenameIndex` | none | none | always a syntax error: no form of an index rename that was tried on 11.4.7 is accepted. Create the new index and drop the old one |
+| `RenameIndex` | none | none | always an error, and nothing is sent: no form of an index rename that was tried on 11.4.7 is accepted. Create the new index and drop the old one. Live: `TestRefusedRenameIndexKeepsTheIndex` |
 | `CreateView`, `DropView` | `CREATE [OR REPLACE] VIEW`, `DROP VIEW` | none | live: `TestViewsAreCreatedReplacedAndDropped` |
 | `check` tag | accepted by the server, but **not stored and not enforced** | a false guarantee | no error, see section 7 |
 
@@ -227,7 +228,7 @@ A test counts as evidence for a version only if it ran SQL on that version and a
 | Update and delete | only the rows that match, with and without `Limit` | live in #107 | blocks |
 | Query clauses | the rows of section 2 with fixed data | live, except the rows of section 2 that name no live test | blocks for wrong rows, warns for a clear error |
 | Associations | belongs to, has many, many to many, with `Preload` and `Joins` | live | blocks |
-| Unsupported clauses | an error, and the table is unchanged | locks live in #108, upsert live, the rest offline | blocks |
+| Unsupported clauses | an error, and the table is unchanged | locks live in #108, upsert and `RETURNING` live, the rest offline | blocks |
 | Types | each documented column type, `NULL`, smallest and largest value | live, except `BLOB` and `CLOB` ([cubrid-go #115](https://github.com/cubrid-lab/cubrid-go/issues/115)) and `bool` and unsigned integers without a `type` tag ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) | blocks for wrong values |
 | Transactions | rollback, commit, nested rollback, error in the middle | live | blocks |
 | `COMMIT` reply lost, connection lost | an error, never success, no second send | covered in the driver | blocks in the driver |
@@ -256,10 +257,9 @@ For a new case, write the test against the current code first and keep the faili
 | Gap | Where |
 |:----|:------|
 | `bool` and unsigned types | [#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75) |
-| `clause.Returning` is ignored on `Update` and `Delete` | needs an issue |
+| `clause.Returning` is ignored on `Create`. The generated ID is set, but no other column is read back | needs an issue: refuse it, or keep it for programs that only need the ID |
 | A `check` tag looks like a constraint but has no effect, and every `AutoMigrate` sends it again | needs an issue: refuse it, or skip it with a warning |
 | A decimal default such as `default:1.5` on `NUMERIC(10,2)` is read back as `1.50`, so every `AutoMigrate` sends `MODIFY COLUMN` | needs an issue |
 | A `comment` tag is ignored | needs an issue |
-| `RenameIndex` ends in a syntax error instead of a clear message | needs an issue |
 | `go get github.com/cubrid-lab/gorm-cubrid` fails until a version with the new module path is tagged | [#67](https://github.com/cubrid-lab/gorm-cubrid/pull/67) prepares that release |
 | Reading `BLOB` and `CLOB` columns | [cubrid-go #115](https://github.com/cubrid-lab/cubrid-go/issues/115) |

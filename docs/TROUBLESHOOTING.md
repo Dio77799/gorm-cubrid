@@ -146,11 +146,19 @@ Live tests cover the rollback of `CREATE TABLE`, an added column, `DROP INDEX` a
 
 This is by design. CUBRID requires indexes to be created in separate statements after `CREATE TABLE`, matching the dialect's `CreateIndexAfterCreateTable: true` setting.
 
+### `cannot rename index`
+
+**Cause**: CUBRID does not support renaming an index, so `Migrator().RenameIndex` returns an error and sends nothing.
+
+**Solution**: Create the index under the new name with `CreateIndex`, then drop the old one with `DropIndex`.
+
 ## Query Issues
 
 ### No `RETURNING` clause
 
 CUBRID does not support `INSERT ... RETURNING` or `UPDATE ... RETURNING`. `Create` reads a generated key from the driver's `LastInsertId`.
+
+`clause.Returning` on an update or a delete returns an error and changes nothing. Read the rows with a separate query, before a delete or after an update, in the same transaction if other sessions write to them. On `Create` the clause is ignored: only the generated key is set.
 
 ### Identifier quoting
 

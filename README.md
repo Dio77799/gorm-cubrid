@@ -258,6 +258,13 @@ An `UPDATE` with `Limit` still saves the associations of every model in the slic
 that you pass, also of rows that the limit leaves out. Add
 `Omit(clause.Associations)` when the slice can hold more models than the limit.
 
+## RETURNING
+
+CUBRID has no `RETURNING`. `clause.Returning` on an update or a delete returns an
+error and changes nothing. This includes soft deletes and `Save` of one struct
+with a primary key. Read the rows with a separate query instead. On `Create` the
+clause is ignored: only the generated key is set.
+
 ## Upserts
 
 `clause.OnConflict` is rendered as CUBRID's `ON DUPLICATE KEY UPDATE`.
@@ -293,6 +300,8 @@ undone them. A row that turns out to be a duplicate keeps a zero primary key.
   CUBRID has no `INFORMATION_SCHEMA`. A failed lookup is logged; the `Has*`
   method still returns `false`.
 - `AUTO_INCREMENT` columns use CUBRID's native `AUTO_INCREMENT` attribute.
+- `Migrator().RenameIndex` returns an error, because CUBRID cannot rename an index.
+  Create the new index and drop the old one.
 
 ## Development setup
 

@@ -140,6 +140,9 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 			return fmt.Errorf("cubrid: register delete callback: %w", err)
 		}
 	}
+	if err = registerReturningChecks(db); err != nil {
+		return err
+	}
 
 	if !dialector.SkipPing {
 		if sqlDB, ok := db.ConnPool.(*sql.DB); ok {

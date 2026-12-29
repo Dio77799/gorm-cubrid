@@ -58,7 +58,7 @@ type Dialector struct {
 
 ### `Migrator`
 
-CUBRID-specific migrator for schema management. Embeds `gorm.Migrator` with CUBRID customizations.
+CUBRID-specific migrator for schema management. Embeds `gorm.Migrator` with CUBRID customizations. `RenameIndex` always returns an error, because CUBRID cannot rename an index: create the new index and drop the old one.
 
 ## Functions
 
@@ -207,7 +207,8 @@ db.AutoMigrate(&User{}, &Product{}, &Order{})
 
 ## Limitations
 
-- No `RETURNING` clause support
+- No `RETURNING`: `clause.Returning` on an update or delete returns an error and changes nothing; on `Create` it is ignored
+- No `RenameIndex`: it returns an error
 - No JSON query helpers; a `string` field with `type:json` creates a native `JSON` column
 - `bool`, large unsigned values and LOB columns need an explicit column type: see [known limitations](../README.md#known-limitations)
 - No sequence/serial — uses `AUTO_INCREMENT`
