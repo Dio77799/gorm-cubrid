@@ -66,3 +66,8 @@
 - [ ] The title, rationale, expected behavior, ADR context and release notes describe **gorm-cubrid**'s own responsibility (Go GORM adapter, SQL generation and migrations), not work to replicate another repository's design or release.
 - [ ] Cross-repository links, if any, are necessary for an actual supported dependency/consumer interface, an independent CUBRID/JDBC comparison, or explicitly scoped coordination. They are context, not substituted test evidence or tracking ownership.
 - [ ] Issue/PR/ADR text does not contain pasted tooling, API names, version rules, or test claims belonging to an unrelated language or repository.
+
+## Agent involvement (if material)
+
+- Agent role and scope of human verification:
+- For an authorized autonomous task, local non-reserved issue and accountable operator:
