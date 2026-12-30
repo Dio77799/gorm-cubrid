@@ -14,7 +14,7 @@ import (
 // typeRow has the column types that the README documents. The first group is the
 // default mapping, the second the types it recommends in a tag. BLOB and CLOB
 // are missing, because the driver returns a locator for them instead of the
-// value. So are bool and the unsigned types without a tag, which issue #75 changes.
+// value. bool and the unsigned types without a tag are in TestDefaultBoolAndUnsignedColumns.
 type typeRow struct {
 	ID       int
 	Tiny     *int8

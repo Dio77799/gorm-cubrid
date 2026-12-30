@@ -46,9 +46,9 @@ flowchart TD
 
 ## CUBRID 특이사항 (코드 작성 시 주의)
 
-1. **Unsigned 타입 없음** — `uint*`는 동일 크기 signed 타입으로 매핑 (`uint32` → `int`)
+1. **Unsigned 타입 없음** — `uint*`는 한 단계 큰 signed 타입으로 매핑 (`uint32` → `bigint`), `uint`/`uint64`는 `bigint`
 2. **RETURNING 미지원** — `callbacks.Config{}`에서 WithReturning 사용 금지
-3. **데이터 타입 이름** — `tinyint(1)` (bool, CUBRID에서 문법 오류, #75), `clob` (large string), `blob` (bytes). LOB 컬럼은 읽을 때 내용이 아니라 locator가 돌아옵니다
+3. **데이터 타입 이름** — `smallint` (bool), `clob` (large string), `blob` (bytes). LOB 컬럼은 읽을 때 내용이 아니라 locator가 돌아옵니다
 4. **AUTO_INCREMENT** — MySQL과 동일한 컬럼 속성 문법 지원
 5. **식별자 쿼팅** — 백틱 `` ` `` 사용 (MySQL 호환), 이중 백틱으로 이스케이프
 6. **문자열 크기 경계** — `size >= 65536` → `CLOB`, 미만 → `VARCHAR(n)`

@@ -96,7 +96,8 @@ func TestHooks(t *testing.T) {
 	check("AfterDelete", "hooked")
 }
 
-// The column types the README recommends where a default mapping does not work.
+// Column types named in a tag: those for JSON and bytes that the README recommends, and
+// those that bool and unsigned fields needed before their default mapping worked.
 func TestDocumentedColumnTypes(t *testing.T) {
 	type row struct {
 		ID      int

@@ -100,12 +100,15 @@ Maps GORM schema types to CUBRID SQL types:
 
 | GORM Type | CUBRID SQL Type | Notes |
 |-----------|----------------|-------|
-| `Bool` | `TINYINT(1)` | Rejected by CUBRID; use `type:smallint` ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) |
-| `Int` (≤8 bit) | `TINYINT` | |
+| `Bool` | `SMALLINT` | Stored as `0` and `1` |
+| `Int` (≤8 bit) | `TINYINT` | CUBRID stores it as `SMALLINT` |
 | `Int` (≤16 bit) | `SMALLINT` | |
 | `Int` (≤32 bit) | `INT` | |
 | `Int` (>32 bit) | `BIGINT` | |
-| `Uint` | Same as `Int` | CUBRID has no unsigned types; large `uint16` and `uint32` values overflow |
+| `Uint` (≤8 bit) | `SMALLINT` | CUBRID has no unsigned types, so each gets the next larger signed type |
+| `Uint` (≤16 bit) | `INT` | |
+| `Uint` (≤32 bit) | `BIGINT` | |
+| `Uint` (>32 bit) | `BIGINT` | Values above 9223372036854775807 do not fit |
 | `Float` (≤32 bit) | `FLOAT` | |
 | `Float` (>32 bit) | `DOUBLE` | |
 | `Float` (precision>0) | `NUMERIC(p,s)` | |
@@ -210,5 +213,5 @@ db.AutoMigrate(&User{}, &Product{}, &Order{})
 - No `RETURNING`: `clause.Returning` on an update or delete returns an error and changes nothing; on `Create` it is ignored
 - No `RenameIndex`: it returns an error
 - No JSON query helpers; a `string` field with `type:json` creates a native `JSON` column
-- `bool`, large unsigned values and LOB columns need an explicit column type: see [known limitations](../README.md#known-limitations)
+- LOB columns need an explicit column type, and `uint64` values above 9223372036854775807 do not fit: see [known limitations](../README.md#known-limitations)
 - No sequence/serial — uses `AUTO_INCREMENT`

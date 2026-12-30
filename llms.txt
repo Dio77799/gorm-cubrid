@@ -11,8 +11,8 @@ Key facts:
 - Usage: `gorm.Open(cubrid.Open(dsn), &gorm.Config{})`
 - Supports: AutoMigrate, CRUD, HasOne, HasMany, BelongsTo, ManyToMany, transactions, hooks
 - Server versions: live tests run in CI on CUBRID 11.4 and passed on 11.2.9 on 2026-12-28; other versions are not covered
-- `bool` fields need `gorm:"type:smallint"`: the default `TINYINT(1)` is a syntax error on CUBRID
-- `uint16` and `uint32` map to signed types of the same width: use `type:integer` (not `type:int`) and `type:bigint`
+- `bool` maps to `SMALLINT`, stored as `0` and `1`
+- CUBRID has no unsigned types: `uint8`, `uint16` and `uint32` map to the next larger signed type (`SMALLINT`, `INT`, `BIGINT`); `uint` and `uint64` map to `BIGINT`, so values above 9223372036854775807 do not fit
 - `[]byte` (`BLOB`) and strings of size 65536 or more (`CLOB`) read back a LOB locator, not the content: use `type:bit varying(n)` and `type:varchar(n)`
 - JSON: CUBRID has a native `JSON` type, use a `string` field with `gorm:"type:json"`
 - CUBRID has no `RETURNING`: `clause.Returning` on an update or delete returns an error and changes nothing

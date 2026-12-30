@@ -111,11 +111,12 @@ db, err := gorm.Open(cubrid.New(cubrid.Config{Conn: sqlDB}), &gorm.Config{})
 
 | Go / GORM Type | CUBRID Type |
 |---|---|
-| `bool` | `TINYINT(1)`, which CUBRID rejects: see [known limitations](#known-limitations) |
-| `int8`, `uint8` | `TINYINT` |
-| `int16`, `uint16` | `SMALLINT` |
-| `int32`, `uint32` | `INT` |
-| `int64`, `uint64` | `BIGINT` |
+| `bool` | `SMALLINT`, stored as `0` and `1` |
+| `int8` | `TINYINT`, which CUBRID stores as `SMALLINT` |
+| `int16`, `uint8` | `SMALLINT` |
+| `int32`, `uint16` | `INT` |
+| `int`, `int64`, `uint32` | `BIGINT` |
+| `uint`, `uint64` | `BIGINT`, up to 9223372036854775807: see [known limitations](#known-limitations) |
 | `float32` | `FLOAT` |
 | `float64` | `DOUBLE` |
 | `float` with precision | `NUMERIC(p, s)` |
@@ -172,8 +173,6 @@ These work on CUBRID 11.4 and 11.2 with cubrid-go v0.3.0:
 
 | Go field | What happens | What to use now |
 |---|---|---|
-| `bool` | `AutoMigrate` sends `TINYINT(1)`, a syntax error on CUBRID ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) | `gorm:"type:smallint"`, which stores and reads `true` and `false` |
-| `uint16`, `uint32` | the column is a signed type of the same width, so a value above 32767 or 2147483647 fails with error -494 ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) | `gorm:"type:integer"` for `uint16` (not `type:int`, which GORM reads as its own size-based type), `gorm:"type:bigint"` for `uint32` |
 | `uint`, `uint64` | the column is `BIGINT`; Go's `database/sql` refuses a value above 9223372036854775807 | keep values in the signed range |
 | `[]byte` | the value is stored, but a read returns the bytes of a LOB locator instead of the content ([cubrid-go#115](https://github.com/cubrid-lab/cubrid-go/issues/115)) | `gorm:"type:bit varying(n)"`, with `n` in bits |
 | `string` with size 65536 or more | the same as `[]byte`, for the `CLOB` column | `gorm:"type:varchar(n)"` with a large `n` |
@@ -201,7 +200,7 @@ if err := db.AutoMigrate(&User{}, &Product{}); err != nil {
 
 Best practices and CUBRID-specific notes:
 
-- Give every `bool` field `gorm:"type:smallint"`. CUBRID has no `BOOLEAN` column type, and the default mapping is rejected (see [known limitations](#known-limitations)).
+- A table that an earlier version created with a `uint16` or `uint32` key needs `gorm:"type:int"` on that primary key if a foreign key refers to it. See [the troubleshooting page](docs/TROUBLESHOOTING.md#automigrate-fails-on-a-uint16-or-uint32-foreign-key-after-an-upgrade).
 - CUBRID has a native `JSON` type. A `string` field with `gorm:"type:json"` creates a `JSON` column and reads the document back as text. gorm-cubrid adds no JSON query helpers; use raw SQL such as `JSON_EXTRACT`.
 - CUBRID runs DDL inside the current transaction. A rollback of `db.Transaction` undoes a `CREATE TABLE`, an added column, a `DROP INDEX` and a `DROP TABLE` inside it; the live tests cover these four. Outside a transaction, and with the default `autocommit=true`, each statement commits by itself, so a migration that fails midway leaves its earlier statements in place.
 - Keep index definitions explicit (`gorm:"index"`, `gorm:"uniqueIndex"`) and review generated indexes for large tables before production rollout.
@@ -293,7 +292,8 @@ undone them. A row that turns out to be a duplicate keeps a zero primary key.
 ## Notes
 
 - CUBRID does not support **unsigned** integer types. `uint` fields are mapped
-  to signed types of the same width, and plain `uint` always to `BIGINT` (see [known limitations](#known-limitations)).
+  to the next larger signed type. There is none above `BIGINT`, so `uint` and `uint64`
+  hold values up to 9223372036854775807 (see [known limitations](#known-limitations)).
 - Schema introspection (`HasTable`, `HasColumn`, `ColumnTypes`, etc.) reads the
   CUBRID catalog (`db_class`, `db_attribute`, `db_index`) and `SHOW COLUMNS`,
   limited to the current user's tables (or the owner named as `owner.table`).

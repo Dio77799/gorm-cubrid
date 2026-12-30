@@ -274,8 +274,9 @@ func (dialector Dialector) Migrator(db *gorm.DB) gorm.Migrator {
 // DataTypeOf returns the CUBRID SQL data type for the given schema field.
 //
 // Supported GORM schema types and their CUBRID equivalents:
-//   - Bool      → TINYINT(1)
-//   - Int/Uint  → TINYINT / SMALLINT / INT / BIGINT (by size)
+//   - Bool      → SMALLINT
+//   - Int       → TINYINT / SMALLINT / INT / BIGINT (by size)
+//   - Uint      → SMALLINT / INT / BIGINT (the next larger signed type)
 //   - Float     → FLOAT / DOUBLE / NUMERIC(p,s)
 //   - String    → VARCHAR(n) / CLOB
 //   - Time      → DATETIME
@@ -283,7 +284,8 @@ func (dialector Dialector) Migrator(db *gorm.DB) gorm.Migrator {
 func (dialector Dialector) DataTypeOf(field *schema.Field) string {
 	switch field.DataType {
 	case schema.Bool:
-		return "tinyint(1)"
+		// CUBRID has no BOOLEAN column type and rejects a display width such as TINYINT(1).
+		return "smallint"
 	case schema.Int, schema.Uint:
 		return intSQLType(field)
 	case schema.Float:
@@ -304,15 +306,21 @@ func (dialector Dialector) DataTypeOf(field *schema.Field) string {
 }
 
 // intSQLType maps an integer schema field to the appropriate CUBRID SQL type.
-// CUBRID has no unsigned integer types; uint fields map to the signed equivalent.
+// CUBRID has no unsigned integer types, so a uint field gets the next larger
+// signed type. There is none above BIGINT: values of uint and uint64 fields
+// above math.MaxInt64 do not fit.
 func intSQLType(field *schema.Field) string {
+	bits := field.Size
+	if field.DataType == schema.Uint {
+		bits++ // the sign bit
+	}
 	var sqlType string
 	switch {
-	case field.Size <= 8:
+	case bits <= 8:
 		sqlType = "tinyint"
-	case field.Size <= 16:
+	case bits <= 16:
 		sqlType = "smallint"
-	case field.Size <= 32:
+	case bits <= 32:
 		sqlType = "int"
 	default:
 		sqlType = "bigint"
