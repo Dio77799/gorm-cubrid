@@ -86,9 +86,9 @@ On macOS use `sed -i ''`. Run the commands in each Go module separately: the `fi
 
 ### `AutoMigrate` fails with a syntax error on a `bool` field
 
-**Cause**: CUBRID has no `BOOLEAN` column type. The dialect sends `TINYINT(1)`, and CUBRID rejects the `(1)` with error -493 ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)).
+**Cause**: Versions without the fix of [#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75), such as v0.1.0, send `TINYINT(1)`, and CUBRID rejects the `(1)` with error -493. The dialect now sends `SMALLINT`.
 
-**Solution**: Name the column type. Values are stored as `0` (false) and `1` (true).
+**Solution**: Upgrade, or name the column type. Values are stored as `0` (false) and `1` (true).
 ```go
 type Feature struct {
     Enabled bool `gorm:"type:smallint"`
@@ -125,7 +125,7 @@ type Article struct {
 
 ### No unsigned integers
 
-CUBRID does not support `UNSIGNED` integer types. All `uint` fields in Go models are mapped to their signed equivalents (`TINYINT`, `SMALLINT`, `INT`, `BIGINT`). A `uint16` above 32767 or a `uint32` above 2147483647 therefore fails with error -494. Use `gorm:"type:integer"` and `gorm:"type:bigint"` for them. `type:int` does not help, because GORM reads it as its own size-based type. A `uint64` above `math.MaxInt64` is refused by Go's `database/sql`.
+CUBRID does not support `UNSIGNED` integer types. A `uint` field in a Go model gets the next larger signed type: `SMALLINT` for `uint8`, `INT` for `uint16` and `BIGINT` for `uint32`. There is none above `BIGINT`, so a `uint` or `uint64` above `math.MaxInt64` is refused by Go's `database/sql`.
 
 ## Migration Issues
 
@@ -141,6 +141,25 @@ err := db.Transaction(func(tx *gorm.DB) error {
 ```
 
 Live tests cover the rollback of `CREATE TABLE`, an added column, `DROP INDEX` and `DROP TABLE`. Other DDL is not covered. Test a migration with `ALTER TABLE` on a copy of your data first.
+
+### `AutoMigrate` fails on a `uint16` or `uint32` foreign key after an upgrade
+
+**Cause**: Earlier versions created `uint16` columns as `SMALLINT` and `uint32` columns as `INT`. `AutoMigrate` now widens such columns to `INT` and `BIGINT`, but GORM never changes the type of a primary key, and CUBRID refuses to change a column that belongs to a foreign key.
+
+**Solution**: Keep the old type by naming it on the primary key. The foreign key takes its type from there, so `AutoMigrate` leaves both columns alone:
+```go
+type Owner struct {
+    ID uint32 `gorm:"type:int;primaryKey"`
+}
+
+type Item struct {
+    ID      uint32 `gorm:"type:int;primaryKey"`
+    OwnerID uint32 // INT, like Owner.ID
+    Owner   Owner
+}
+```
+
+`type:int` is a GORM type whose column depends on the size of the Go field: `SMALLINT` for `uint16` and `INT` for `uint32`, as before. A new table needs no tag.
 
 ### `AutoMigrate` creates indexes after table
 

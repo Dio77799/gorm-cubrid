@@ -84,7 +84,7 @@ func TestDataTypeOf(t *testing.T) {
 		expected string
 	}{
 		// Bool
-		{"bool", &schema.Field{DataType: schema.Bool}, "tinyint(1)"},
+		{"bool", &schema.Field{DataType: schema.Bool}, "smallint"},
 
 		// Signed integers by bit size
 		{"int8", &schema.Field{DataType: schema.Int, Size: 8}, "tinyint"},
@@ -92,14 +92,16 @@ func TestDataTypeOf(t *testing.T) {
 		{"int32", &schema.Field{DataType: schema.Int, Size: 32}, "int"},
 		{"int64", &schema.Field{DataType: schema.Int, Size: 64}, "bigint"},
 
-		// Unsigned integers: CUBRID has no unsigned types, mapped to signed equivalents
-		{"uint8", &schema.Field{DataType: schema.Uint, Size: 8}, "tinyint"},
-		{"uint16", &schema.Field{DataType: schema.Uint, Size: 16}, "smallint"},
-		{"uint32", &schema.Field{DataType: schema.Uint, Size: 32}, "int"},
+		// Unsigned integers: CUBRID has no unsigned types, so each gets the
+		// smallest signed type that holds its whole range, except uint64
+		{"uint8", &schema.Field{DataType: schema.Uint, Size: 8}, "smallint"},
+		{"uint16", &schema.Field{DataType: schema.Uint, Size: 16}, "int"},
+		{"uint32", &schema.Field{DataType: schema.Uint, Size: 32}, "bigint"},
 		{"uint64", &schema.Field{DataType: schema.Uint, Size: 64}, "bigint"},
 
 		// AutoIncrement
 		{"int_autoinc", &schema.Field{DataType: schema.Int, Size: 32, AutoIncrement: true}, "int auto_increment"},
+		{"uint32_autoinc", &schema.Field{DataType: schema.Uint, Size: 32, AutoIncrement: true}, "bigint auto_increment"},
 		{"bigint_autoinc", &schema.Field{DataType: schema.Int, Size: 64, AutoIncrement: true}, "bigint auto_increment"},
 
 		// Float

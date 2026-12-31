@@ -135,6 +135,7 @@ A lookup that fails is logged, and `Has*` returns `false` because its signature 
 | `AutoMigrate`: unchanged model | no DDL (exceptions in section 7) | none | live: `TestAutoMigrateTwiceSendsNoDDL` |
 | `AutoMigrate`, `AddColumn`, `CreateIndex`: something new | `ADD`, `CREATE INDEX`, `ADD CONSTRAINT` | none | a unique index or key on repeated values is refused with -670. An object that exists is refused with -245 or -272. Live: `TestMigratorOperationsChangeTheCatalog`, `TestRefusedChangeKeepsColumnAndRows` (both #108), `TestConstraintsAreAddedAndDropped` |
 | `AutoMigrate`, `AlterColumn`: longer `VARCHAR`, new default | `MODIFY COLUMN` | none seen | live for the length: `TestMigratorOperationsChangeTheCatalog` (#108) |
+| `AutoMigrate`: `uint16` or `uint32` column created with the earlier, narrower type | `MODIFY COLUMN` | none seen | rows unchanged. Primary keys keep their type. Refused while the column belongs to a foreign key; `type:int` on the referenced primary key avoids the change. Live: `TestAutoMigrateWidensUnsignedColumns`, `TestUnsignedForeignKeys` |
 | `AutoMigrate`, `AlterColumn`: shorter `VARCHAR` than a stored value | `MODIFY COLUMN` | none seen | refused with -1058, column and rows unchanged. Live: `TestRefusedChangeKeepsColumnAndRows` (#108) |
 | `AlterColumn`: `NOT NULL` | `MODIFY COLUMN` | none seen | refused with -1063 while a row is `NULL`. Live: same test |
 | `AutoMigrate`: only `not null` was added to the model | nothing | the column still accepts `NULL` | GORM's design. Call `AlterColumn` |
@@ -180,8 +181,8 @@ This confirms what the driver repository decided on 2026-12-10 ([cubrid-go #151]
 | Exported API | `Open`, `New(Config)`, `Dialector` (value), `Migrator`, `DefaultStringSize` | `Open`, `OpenDB`, `Dialector` (pointer), `Migrator` |
 | Driver import | the application imports the driver | the package imports it |
 | `gorm:"type:..."` tags, `clause.OnConflict`, `Limit` on writes, `Offset` without `Limit`, unsupported locks, savepoints, error translation | handled, see above | not all of them; the open ones are in [cubrid-go #191](https://github.com/cubrid-lab/cubrid-go/issues/191) |
-| `bool` | `TINYINT(1)`, refused by the server ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) | `SMALLINT` |
-| Unsigned integers | the signed type of the same width (#75) | the next larger signed type; `uint` and `uint64` stay `BIGINT` |
+| `bool` | `SMALLINT` | `SMALLINT` |
+| Unsigned integers | the next larger signed type; `uint` and `uint64` stay `BIGINT` | the same |
 | Long strings | `CLOB` from size 65536 | `VARCHAR(n)`, `STRING` from 1073741823 |
 
 One program can import both. A program that opened both on the same table created and read rows through each.
@@ -229,7 +230,7 @@ A test counts as evidence for a version only if it ran SQL on that version and a
 | Query clauses | the rows of section 2 with fixed data | live, except the rows of section 2 that name no live test | blocks for wrong rows, warns for a clear error |
 | Associations | belongs to, has many, many to many, with `Preload` and `Joins` | live | blocks |
 | Unsupported clauses | an error, and the table is unchanged | locks live in #108, upsert and `RETURNING` live, the rest offline | blocks |
-| Types | each documented column type, `NULL`, smallest and largest value | live, except `BLOB` and `CLOB` ([cubrid-go #115](https://github.com/cubrid-lab/cubrid-go/issues/115)) and `bool` and unsigned integers without a `type` tag ([#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75)) | blocks for wrong values |
+| Types | each documented column type, `NULL`, smallest and largest value | live, except `BLOB` and `CLOB` ([cubrid-go #115](https://github.com/cubrid-lab/cubrid-go/issues/115)) | blocks for wrong values |
 | Transactions | rollback, commit, nested rollback, error in the middle | live | blocks |
 | `COMMIT` reply lost, connection lost | an error, never success, no second send | covered in the driver | blocks in the driver |
 | Migration operations | each row of section 4: the catalog before and after, and the rows still there | live, except the rows of section 4 that name no live test | blocks |
@@ -256,7 +257,6 @@ For a new case, write the test against the current code first and keep the faili
 
 | Gap | Where |
 |:----|:------|
-| `bool` and unsigned types | [#75](https://github.com/cubrid-lab/gorm-cubrid/issues/75) |
 | `clause.Returning` is ignored on `Create`. The generated ID is set, but no other column is read back | needs an issue: refuse it, or keep it for programs that only need the ID |
 | A `check` tag looks like a constraint but has no effect, and every `AutoMigrate` sends it again | needs an issue: refuse it, or skip it with a warning |
 | A decimal default such as `default:1.5` on `NUMERIC(10,2)` is read back as `1.50`, so every `AutoMigrate` sends `MODIFY COLUMN` | needs an issue |
