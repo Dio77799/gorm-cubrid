@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -84,5 +85,46 @@ func TestInitialize_LeavesCallerPoolOpenWhenPingFails(t *testing.T) {
 	}
 	if err := callerDB.Ping(); err == nil || err.Error() != "server unreachable" {
 		t.Fatalf("caller's pool Ping = %v, want the driver's ping error (pool still usable)", err)
+	}
+}
+
+// gorm.Open pings the pool itself after Initialize unless automatic ping is
+// disabled. SkipPing promises a lazy connection, so gorm.Open must not ping
+// either when SkipPing is set.
+func TestGormOpen_SkipPingSkipsAutomaticPing(t *testing.T) {
+	name, _ := registerPingFailDriver(t)
+	db, err := gorm.Open(New(Config{DriverName: name, DSN: "unused", SkipPing: true}), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("gorm.Open with SkipPing = %v, want nil", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("db.DB: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+}
+
+// Without SkipPing, gorm.Open still reports a failing ping.
+func TestGormOpen_WithoutSkipPingReportsPingFailure(t *testing.T) {
+	name, _ := registerPingFailDriver(t)
+	_, err := gorm.Open(New(Config{DriverName: name, DSN: "unused"}), &gorm.Config{})
+	if err == nil || !strings.HasPrefix(err.Error(), "failed to ping database") {
+		t.Fatalf("gorm.Open error = %v, want an error starting with %q", err, "failed to ping database")
+	}
+}
+
+// Initialize must leave DisableAutomaticPing as the caller set it when
+// SkipPing is not set.
+func TestInitialize_WithoutSkipPingKeepsDisableAutomaticPing(t *testing.T) {
+	name, _ := registerPingFailDriver(t)
+	for _, want := range []bool{false, true} {
+		db := newBareHandle(t)
+		db.DisableAutomaticPing = want
+		if err := (Dialector{Config: &Config{DriverName: name, DSN: "unused"}}).Initialize(db); err == nil {
+			t.Fatal("Initialize error = nil, want the ping failure")
+		}
+		if got := db.DisableAutomaticPing; got != want {
+			t.Fatalf("DisableAutomaticPing = %v, want %v", got, want)
+		}
 	}
 }

@@ -144,7 +144,11 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 		return err
 	}
 
-	if !dialector.SkipPing {
+	if dialector.SkipPing {
+		// gorm.Open pings the pool itself after Initialize unless this is set,
+		// so SkipPing has to turn that ping off as well.
+		db.DisableAutomaticPing = true
+	} else {
 		if sqlDB, ok := db.ConnPool.(*sql.DB); ok {
 			if err = sqlDB.Ping(); err != nil {
 				// A pool this call opened is released here, so an application
