@@ -1,5 +1,7 @@
 # CLAUDE.md — gorm-cubrid 개발 컨텍스트
 
+@AGENTS.md
+
 공통 작업·리뷰·이슈 규칙은 [AGENTS.md](AGENTS.md)를 따릅니다. 이 파일은 Claude Code용 참고 컨텍스트이며 별도의 브랜치, 리뷰어 또는 승인 절차를 요구하지 않습니다.
 
 ## 프로젝트 개요
