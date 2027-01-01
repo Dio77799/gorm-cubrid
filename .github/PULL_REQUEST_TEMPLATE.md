@@ -1,86 +1,39 @@
-<!--
-Check the actual default branch and assignee. Document approved target exceptions.
-Keep dependent work in draft until the prerequisite merges. Recheck the diff,
-commit, CI and review after updating the base.
-Follow the local title convention. Explain the problem, before/after behavior,
-scope, risks, dependencies and actual verification, including failures and skips.
-Use closing keywords only for completed work. For a reported gap, show which
-existing alternative you tested. For a fix, give a reproduction and regression
-test or explain the limitation. For temporary tools, give an owner and exit plan.
-For maintainer-directed API, dependency or support changes, link the product
-decision. Human-led proposals may describe a pending decision under local rules.
--->
+<!-- Title: `type: description` or `type(scope): description`, for example
+`fix: count only written rows after a failed upsert`. The "PR title" check enforces
+this, and Release Please builds the version and CHANGELOG.md from it, so do not edit CHANGELOG.md.
+See CONTRIBUTING.md#commit-messages. -->
 
 ## Summary
 
-<!-- Brief description of changes -->
+<!-- The problem and why it matters, in plain words. For a behavior change, fill in both lines;
+otherwise delete them. -->
+
+Before:
+
+After:
 
 ## Changes
 
-<!-- List the specific changes made -->
+<!-- What changed, and what you left out on purpose. If the generated SQL or DDL changes, show it.
+For a public API, dependency or breaking change, link the maintainer's decision, or say that it is
+pending. -->
 
 -
 
-## Type of Change
+## Validation
 
-<!-- Check the relevant option -->
+<!-- Results of `make check` (fmt + vet + test), and the checks you did not run and why. For a fix,
+name the test that failed before the change, or say why there is none. For SQL, migration or
+transaction changes, add the live result with the CUBRID, Go and cubrid-go versions; mocked tests
+do not show it. See docs/ENGINEERING_INVARIANTS.md. -->
 
-- [ ] Bug fix (non-breaking change that fixes an issue)
-- [ ] New feature (non-breaking change that adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to change)
-- [ ] Documentation update
-- [ ] Refactoring (no functional changes)
-- [ ] Chore (maintenance, dependencies, CI, etc.)
+-
 
-## Checklist
+## Related issues
 
-- [ ] My code follows the project's code style
-- [ ] I have run `make check` (fmt + vet + test)
-- [ ] I have added tests for new functionality (if applicable)
-- [ ] I have updated documentation (if applicable)
-- [ ] Any temporary script, workflow, debug helper or migration step names its purpose, owner, local issue and removal event (or: none added)
-- [ ] My changes do not introduce new warnings
+<!-- "Closes #N" only for an issue in this repository that this PR completes; otherwise "Refs #N".
+If an open PR overlaps, add "Supersedes #N", "Depends on #N" or "Parallel to #N" and the reason. -->
 
-## Related Issues
-
-<!-- Link to related issues: Closes #123, Fixes #456 -->
-
-## CUBRID correctness and regression evidence
-
-<!-- For affected behavior, link reproducible evidence or state not yet tested. See docs/ENGINEERING_INVARIANTS.md. -->
-
-- [ ] The ORM SQL and schema/migration behavior is verified against CUBRID rather than inferred from another dialect; unsupported clauses are not silently dropped.
-- [ ] For relevant changes, I tested transaction commit/rollback/failure and result/value fidelity through the actual `cubrid-go` driver.
-- [ ] I distinguished real DB integration from mocked/offline tests, reported actual tests run/skipped and marked unverified DB versions accurately.
-- [ ] I reviewed GORM model/public API and module compatibility, including existing users of the in-driver dialector.
-
-## Test-first evidence and design approval
-
-<!-- Applicable to behavioral implementation. For docs-only or design feasibility work, write N/A and the actual evidence. See docs/adr/0004-test-first-development.md and docs/DESIGN_SIGNOFF.md (in the design PR where applicable). -->
-
-- [ ] **Design:** The public behavior/SQL/transaction/error contract and owning layer were reviewed before implementation (link ADR/issue or explain N/A).
-- [ ] **Red:** A targeted test failed for the expected **behavioral** reason; summarize the observed failure or state why test-first did not apply.
-- [ ] **Green:** The smallest implementation passes the new test; name the exact test command and outcome.
-- [ ] **Refactor:** Related regression tests and required final-head checks pass, with observed CI links when available.
-- [ ] **Live CUBRID:** For behavior depending on the server, distinguish real DB tests from mocks; include exact server/runtime/driver versions and passed/failed/skipped cases, or explicitly mark the behavior unverified.
-- [ ] **Release:** No version/support claim or publication is inferred from a green mock or skipped integration job; final release candidates follow the separately reviewed full DB gate.
-
-## Development environment and dependency verification
-
-<!-- For a behavior/CI/dependency change, give observed results. For docs-only or unrelated work, state N/A with a reason. See docs/DEVELOPMENT_SETUP.md and ADR 0005. -->
-
-- [ ] Clean checkout and native dependency install resolve without unexpected manifest/lockfile changes; report runtime/compiler version and result, or explain why not run.
-- [ ] Do not confuse local build/offline tests with actual live CUBRID SQL execution. Record the database/version and count of executed integration cases when claiming that behavior.
-- [ ] Go module path, GORM API, driver dependency version range and migration behavior reviewed if relevant; no silent compatibility-breaking setup change.
-- [ ] Required final-head CI and release checks remain in place; missing/failed/skipped checks are reported truthfully and a docs-only shortcut is **not** a release verification.
-
-## Repository-owned change and reference review
-
-- [ ] The title, rationale, expected behavior, ADR context and release notes describe **gorm-cubrid**'s own responsibility (Go GORM adapter, SQL generation and migrations), not work to replicate another repository's design or release.
-- [ ] Cross-repository links, if any, are necessary for an actual supported dependency/consumer interface, an independent CUBRID/JDBC comparison, or explicitly scoped coordination. They are context, not substituted test evidence or tracking ownership.
-- [ ] Issue/PR/ADR text does not contain pasted tooling, API names, version rules, or test claims belonging to an unrelated language or repository.
-
-## Agent involvement (if material)
-
-- Agent role and scope of human verification:
-- For an authorized autonomous task, local non-reserved issue and accountable operator:
+<!-- If an AI agent did material work, say what it did, what a person checked,
+and who is accountable. Autonomous agents never take `good first issue` work. -->
+AI agent involvement (write "none" if there was none):
