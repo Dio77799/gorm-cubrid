@@ -159,7 +159,9 @@ type Item struct {
 }
 ```
 
-`type:int` is a GORM type whose column depends on the size of the Go field: `SMALLINT` for `uint16` and `INT` for `uint32`, as before. A new table needs no tag.
+`type:int` is a GORM type whose column depends on the size of the Go field: `SMALLINT` for `uint16` and `INT` for `uint32`, as before.
+
+If both tables are new, no tag is needed. A new table that refers to a `uint16` or `uint32` key from an earlier version needs the tag on that key, not on its own. Without it, the new foreign key column is wider than the key, and CUBRID refuses to create the table with error -921.
 
 ### `AutoMigrate` creates indexes after table
 
